@@ -6032,7 +6032,7 @@ function drawMakeup(g,W,H,L,M){ if(!L||L.length<468) return; const P=i=>[L[i].x*
     { const a=P(6), b=P(4); const cx=(a[0]+b[0])/2, cy=(a[1]+b[1])/2; const ang=Math.atan2(b[1]-a[1],b[0]-a[0]); const R=Math.hypot(b[0]-a[0],b[1]-a[1])*.6; g.save(); g.globalCompositeOperation='screen'; g.translate(cx,cy); g.rotate(ang); g.scale(1,.22); const gr=g.createRadialGradient(0,0,0,0,0,R); gr.addColorStop(0,`rgba(255,246,232,${.3*h})`); gr.addColorStop(1,'rgba(255,246,232,0)'); g.fillStyle=gr; g.fillRect(-R,-R,R*2,R*2); g.restore(); }
     g.restore(); }
   if(M.eyes>0){ g.save(); g.globalCompositeOperation='soft-light'; for(const i of [145,374]){ const c=P(i); const cx=c[0], cy=c[1]+fw*.035; const R=fw*.09; const gr=g.createRadialGradient(cx,cy,0,cx,cy,R); gr.addColorStop(0,`rgba(255,240,225,${.6*M.eyes})`); gr.addColorStop(1,'rgba(255,240,225,0)'); g.fillStyle=gr; g.fillRect(cx-R,cy-R,R*2,R*2); } g.restore(); } }
-async function vfxPrep(v){ const M=S.vidfx&&S.vidfx.mk; if(!(mkOn(M)||faceOn(S.vidfx))||!v.videoWidth) return; try{ await fmLoad(); }catch(_){ return; } await fmDetectNow(fmDetCan(v)); }
+async function vfxPrep(v){ const E=vfxEff(S.vidfx); const M=E&&E.mk; if(!(mkOn(M)||faceOn(E))||!v.videoWidth) return; try{ await fmLoad(); }catch(_){ return; } await fmDetectNow(fmDetCan(v)); }
 /* 🌫 mist / bloom: highlights spread a soft dreamy glow + gentle light streaks (like a Pro-Mist filter) */
 function mistApply(g,W,H,m){ try{ const a=vfxCan('mist1',Math.max(8,W>>3),Math.max(8,H>>3)), b=vfxCan('mist2',Math.max(4,W>>5),Math.max(4,H>>5)); const x=a.getContext('2d'), y=b.getContext('2d');
   x.globalCompositeOperation='copy'; x.imageSmoothingQuality='high'; x.drawImage(g.canvas,0,0,a.width,a.height); x.globalCompositeOperation='multiply'; x.drawImage(a,0,0); x.drawImage(a,0,0); x.globalCompositeOperation='source-over';
@@ -6053,7 +6053,56 @@ function vFadeAt(t){ if(t==null) t=S.playhead; const a=videoAt(t); if(!a) return
 function drawFit0(g,v,W,H,t,exp){ const cm=v?camAt(t==null?S.playhead:t,W,H,v):null; if(cm&&cm.z>1.0005){ g.save(); g.translate(cm.fx,cm.fy); g.scale(cm.z,cm.z); g.translate(-cm.fx,-cm.fy); drawFit1(g,v,W,H,t,exp); g.restore(); } else drawFit1(g,v,W,H,t,exp); if(v){ try{ vtrApply(g,W,H,t==null?S.playhead:t); }catch(_){} } if(v){ const k=vFadeAt(t); if(k<1){ g.save(); g.globalAlpha=1-k*k*(3-2*k); g.fillStyle='#000'; g.fillRect(0,0,W,H); g.restore(); } } }
 function drawFit1(g,v,W,H,t,exp){ try{ drawFitFx(g,v,W,H,t,exp); window.__vfxErr=null; }catch(e){ window.__vfxErr=(e&&e.message)||String(e); try{ g.fillStyle='#000'; g.fillRect(0,0,W,H); if(v&&v.videoWidth){ const r=Math.min(W/v.videoWidth,H/v.videoHeight); g.drawImage(v,(W-v.videoWidth*r)/2,(H-v.videoHeight*r)/2,v.videoWidth*r,v.videoHeight*r); } }catch(_){} } }
 const LC={k:1};
-function drawFitFx(g,v,W,H,t,exp){ drawFitFx0(g,v,W,H,t,exp); const F=window.__fxBypass?null:S.vidfx; if(!F||F.keepLight===false||!v||!v.videoWidth) return; try{ lightComp(g,v,W,H,F,exp); }catch(_){} }
+/* ===== CapCut-style video look: one filter + strength, fine adjust sliders, beauty, a few effects ===== */
+const VFILT={ none:{n:'🎞 טבעי'}, warm:{n:'🌅 חם',look:'warm',glow:.15}, pink:{n:'🌸 חלומי',look:'pink',glow:.2,beauty:.3}, night:{n:'🌙 זוהר לילה',look:'warm',beauty:.5,glow:.2,mist:.7,mk:{hl:.6}},
+  stage:{n:'✨ הופעה',look:'warm',beauty:.4,glow:.35,spark:.5,vig:.3}, cine:{n:'🎬 קולנועי',look:'cine',vig:.4}, vivid:{n:'🌈 צבעים חיים',look:'vivid'}, cool:{n:'❄ קריר',look:'cool'}, bw:{n:'🖤 שחור-לבן',look:'bw',vig:.2}, vintage:{n:'📼 וינטג׳',look:'vintage',grain:.3,vig:.3} };
+const VADJ2=[['br','☀ בהירות'],['ct','◐ ניגודיות'],['sa','🎨 רוויה'],['wa','🌡 חמימות'],['hi','🔆 אזורים בהירים'],['sh','🌑 צללים'],['sp','🔍 חדות']];
+function vfxEff(V){ if(!V) return null; if(V.flt==null) return V; const P=VFILT[V.flt]||{}; const a=V.amt==null?0.6:V.amt; const F={look:P.look||'none',lookAmt:a,adj:Object.assign({},V.adj||{}),keepLight:V.keepLight,faceOnly:V.faceOnly};
+  ['beauty','glow','vig','grain','spark','leak','mist','zoom','flash'].forEach(k=>F[k]=Math.min(1,(P[k]||0)*a+(V[k]||0)));
+  const pm=P.mk||{}, um=V.mk||{}; F.mk={lc:um.lc||'rose'}; ['lip','blush','eyes','hl'].forEach(k=>F.mk[k]=Math.min(1,(pm[k]||0)*a+(um[k]||0))); return F; }
+function openVidFx(){ let cur=S.vidfx&&S.vidfx.flt!=null?JSON.parse(JSON.stringify(S.vidfx)):{flt:'none',amt:0.6,adj:{},mk:{}}; let tab=window._vfxTab2||'flt';
+  const looks=()=>{ try{ return JSON.parse(localStorage.getItem('machrozet_looks2')||'[]'); }catch(_){ return []; } }, saveLooks=a=>{ try{ localStorage.setItem('machrozet_looks2',JSON.stringify(a)); }catch(_){} };
+  const val=(g,k)=>g==='adj'?Math.round(((cur.adj||{})[k]||0)/0.5*100):g==='mk'?Math.round(((cur.mk||{})[k]||0)*100):g==='amt'?Math.round((cur.amt==null?.6:cur.amt)*100):Math.round((cur[k]||0)*100);
+  const sl=(g,k,lb,min)=>`<div class="vrow"><span>${lb}</span><input type="range" min="${min||0}" max="100" step="1" value="${val(g,k)}" data-g="${g}" data-k="${k}"><b>${val(g,k)}</b></div>`;
+  openSheet(`<h3>🎬 עריכת מראה הוידאו</h3><div class="vfxTop"><canvas id="vfxPrev" width="360" height="640"></canvas></div>
+  <div class="seg vfxTabs" style="margin:8px 0"><button data-t="flt">🎞 פילטרים</button><button data-t="adj">🎚 כיוונון</button><button data-t="bty">💄 יופי</button><button data-t="fx">✨ אפקטים</button></div>
+  <div class="vpane" data-p="flt"><div class="row fltRow" style="flex-wrap:nowrap;overflow-x:auto;gap:6px;padding-bottom:4px">${Object.entries(VFILT).map(([k,f])=>`<button data-f="${k}" style="flex:0 0 auto">${f.n}</button>`).join('')}</div>
+    <div id="amtRow">${sl('amt','amt','💪 עוצמת הפילטר')}</div><p class="hint">מתחילים בעדין, ומעלים לאט אם רוצים יותר.</p></div>
+  <div class="vpane" data-p="adj">${VADJ2.map(([k,lb])=>sl('adj',k,lb,-100)).join('')}${sl('fx','vig','⚫ מסגרת כהה')}<p class="hint">לחיצה כפולה על סרגל = חזרה ל־0</p></div>
+  <div class="vpane" data-p="bty"><label class="hint" style="display:block;font-size:14px;margin:4px 0"><input type="checkbox" id="vfxFace" ${cur.faceOnly!==false?'checked':''}> 🙂 רק על הפנים (הרקע נשאר כמו שהוא)</label>
+    ${sl('fx','beauty','💄 החלקת עור')}${sl('fx','glow','🌟 זוהר בפנים')}${sl('mk','hl','✨ היילייטר (ברק בלחיים)')}${sl('mk','lip','💋 שפתיים')}
+    <div class="row" style="flex-wrap:wrap;gap:6px">${Object.entries(MKLIP).map(([k,m])=>`<button data-lc="${k}"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:rgb(${m[1]});vertical-align:middle"></span> ${m[0]}</button>`).join('')}</div>
+    ${sl('mk','blush','🌸 סומק')}${sl('mk','eyes','👁 הארת עיניים')}<div id="mkStat" class="hint"></div></div>
+  <div class="vpane" data-p="fx">${sl('fx','mist','🌫 זוהר רך')}${sl('fx','spark','✨ נצנוצים')}${sl('fx','leak','🔆 אור חם')}${sl('fx','zoom','💓 זום לקצב')}</div>
+  <label class="hint" style="display:block;font-size:14px;margin:8px 0 4px"><input type="checkbox" id="vfxKeepL" ${cur.keepLight!==false?'checked':''}> 💡 לשמור על התאורה המקורית (שום דבר לא מבהיר לבד — רק ☀ בהירות)</label>
+  <div class="row" style="flex-wrap:wrap;gap:6px;align-items:center"><span id="vfxMine" style="display:contents"></span><button id="vfxSave">⭐ לשמור מראה</button><button id="vfxReset">↺ לאפס הכל</button></div>`,()=>{
+    const box=$('sheetBox'); const pc=$('vfxPrev'), pg=pc.getContext('2d'); const t0=performance.now();
+    const ploop=()=>{ if(!document.body.contains(pc)||$('sheet').hidden) return; requestAnimationFrame(ploop); let a=videoAt(S.playhead); if(!a){ const vc=allClips().find(x=>bufs[x.c.buf]&&baseOf(bufs[x.c.buf])&&baseOf(bufs[x.c.buf]).vtype); if(vc) a=videoAt(vc.c.start+0.1); } const v=a&&VPOOL[a.key];
+      if(v&&v.videoWidth){ const k=Math.min(640/v.videoWidth,640/v.videoHeight); const nw=Math.round(v.videoWidth*k), nh=Math.round(v.videoHeight*k); if(pc.width!==nw||pc.height!==nh){ pc.width=nw; pc.height=nh; } if(!S.playing&&Math.abs(v.currentTime-a.vt)>0.05&&!v.seeking) try{ v.currentTime=a.vt; }catch(_){} }
+      drawFit(pg,v||null,pc.width,pc.height,S.playing?S.playhead:S.playhead+((performance.now()-t0)/1000)%8);
+      const st=$('mkStat'); const E=vfxEff(cur); if(st&&E&&(mkOn(E.mk)||faceOn(E))) st.textContent=FM.st===1?'⏳ טוענת זיהוי פנים…':FM.st===3?'❌ זיהוי הפנים לא נטען במכשיר הזה':FM.st===2?(FM.lm?'👤 הפנים זוהו ✓':'🔎 מחפשת פנים…'):''; };
+    { const a0=videoAt(S.playhead)||(()=>{ const vc=allClips().find(x=>bufs[x.c.buf]&&baseOf(bufs[x.c.buf])&&baseOf(bufs[x.c.buf]).vtype); return vc?videoAt(vc.c.start+0.1):null; })(); if(a0){ const u=vurl(a0.b); if(u) vEl(a0.key,u); else vurlAsync(a0.b).then(()=>{ const u2=vurl(a0.b); if(u2) vEl(a0.key,u2); }); } }
+    requestAnimationFrame(ploop);
+    const empty=c=>(c.flt||'none')==='none'&&!vadjOn(c.adj)&&!mkOn(c.mk)&&!['beauty','glow','spark','leak','vig','grain','zoom','mist'].some(k=>c[k]>0);
+    const apply=()=>{ S.vidfx=empty(cur)?null:JSON.parse(JSON.stringify(cur)); S._dirty=true; updDirty(); scheduleSave(); const E=vfxEff(S.vidfx); if(E&&(mkOn(E.mk)||faceOn(E))&&FM.st===0) fmLoad().catch(()=>{}); };
+    const refresh=()=>{ box.querySelectorAll('input[data-g]').forEach(i=>{ const v=val(i.dataset.g,i.dataset.k); i.value=v; i.nextElementSibling.textContent=(i.dataset.g==='adj'&&v>0?'+':'')+v; });
+      box.querySelectorAll('[data-f]').forEach(b=>b.classList.toggle('on',b.dataset.f===(cur.flt||'none'))); $('amtRow').style.opacity=(cur.flt||'none')==='none'?.4:1;
+      box.querySelectorAll('[data-lc]').forEach(b=>b.classList.toggle('on',((cur.mk||{}).lc||'rose')===b.dataset.lc));
+      box.querySelectorAll('.vfxTabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab)); box.querySelectorAll('.vpane').forEach(p=>p.hidden=p.dataset.p!==tab);
+      const mine=$('vfxMine'); mine.innerHTML=looks().map((l,i)=>`<span class="lookChip"><button data-my="${i}">⭐ ${esc(l.name)}</button><button data-del="${i}" title="מחיקה">✕</button></span>`).join('');
+      mine.querySelectorAll('[data-my]').forEach(b=>b.onclick=()=>{ cur=JSON.parse(JSON.stringify(looks()[+b.dataset.my].fx)); apply(); refresh(); toast(b.textContent); });
+      mine.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ const a=looks(); a.splice(+b.dataset.del,1); saveLooks(a); refresh(); }); };
+    box.querySelectorAll('.vfxTabs button').forEach(b=>b.onclick=()=>{ tab=window._vfxTab2=b.dataset.t; refresh(); });
+    box.querySelectorAll('input[data-g]').forEach(i=>{ const set=()=>{ const g=i.dataset.g,k=i.dataset.k,v=+i.value; if(g==='adj'){ cur.adj=Object.assign({},cur.adj||{}); cur.adj[k]=v/100*0.5; } else if(g==='mk'){ cur.mk=Object.assign({lc:'rose'},cur.mk||{}); cur.mk[k]=v/100; } else if(g==='amt'){ cur.amt=v/100; } else cur[k]=v/100; i.nextElementSibling.textContent=(g==='adj'&&v>0?'+':'')+v; apply(); };
+      i.oninput=set; i.ondblclick=()=>{ i.value=0; set(); }; let lt=0; i.addEventListener('touchend',()=>{ const n=Date.now(); if(n-lt<300){ i.value=0; set(); } lt=n; }); });
+    box.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{ cur.flt=b.dataset.f; if(cur.amt==null) cur.amt=.6; apply(); refresh(); });
+    box.querySelectorAll('[data-lc]').forEach(b=>b.onclick=()=>{ cur.mk=Object.assign({},cur.mk||{}); cur.mk.lc=b.dataset.lc; if(!(cur.mk.lip>0)) cur.mk.lip=.4; apply(); refresh(); });
+    $('vfxFace').onchange=e=>{ cur.faceOnly=e.target.checked; apply(); };
+    $('vfxKeepL').onchange=e=>{ cur.keepLight=e.target.checked; apply(); toast(e.target.checked?'💡 התאורה נשארת כמו שצולם':'האפקטים יכולים להבהיר'); };
+    $('vfxSave').onclick=()=>{ if(empty(cur)){ toast('עוד לא בחרת מראה'); return; } const a=looks(); const nm=prompt('שם למראה:','המראה שלי '+(a.length+1)); if(!nm) return; a.push({name:nm.trim().slice(0,30),fx:JSON.parse(JSON.stringify(cur))}); saveLooks(a); refresh(); toast('⭐ נשמר'); };
+    $('vfxReset').onclick=()=>{ cur={flt:'none',amt:.6,adj:{},mk:{},keepLight:cur.keepLight}; apply(); refresh(); };
+    refresh(); }); }
+function drawFitFx(g,v,W,H,t,exp){ drawFitFx0(g,v,W,H,t,exp); const F=window.__fxBypass?null:vfxEff(S.vidfx); if(!F||F.keepLight===false||!v||!v.videoWidth) return; try{ lightComp(g,v,W,H,F,exp); }catch(_){} }
 /* 💡 keep the original lighting: effects may change colours/glow but the overall brightness stays as filmed (+ the user's own ☀ brightness slider) */
 function lightComp(g,v,W,H,F,exp){ const r=Math.min(W/v.videoWidth,H/v.videoHeight), w=v.videoWidth*r, h=v.videoHeight*r, x0=(W-w)/2, y0=(H-h)/2;
   const N=16, a=vfxCan('lcA',N,N), b=vfxCan('lcB',N,N); const ax=a.getContext('2d',{willReadFrequently:true}), bx=b.getContext('2d',{willReadFrequently:true});
@@ -6062,11 +6111,11 @@ function lightComp(g,v,W,H,F,exp){ const r=Math.min(W/v.videoWidth,H/v.videoHeig
   const ub=((F.adj||{}).br||0); const target=la*(1+0.9*ub); let k=Math.max(0.5,Math.min(1,target/lb));
   LC.k+= (k-LC.k)*(exp?0.35:0.18); k=LC.k; if(k>0.995) return;
   g.save(); g.setTransform(1,0,0,1,0,0); g.globalCompositeOperation='multiply'; const c=Math.round(k*255); g.fillStyle=`rgb(${c},${c},${c})`; g.fillRect(x0,y0,w,h); g.restore(); }
-function drawFitFx0(g,v,W,H,t,exp){ g.fillStyle='#000'; g.fillRect(0,0,W,H); if(!v||!v.videoWidth) return; const F=window.__fxBypass?null:S.vidfx; const r=Math.min(W/v.videoWidth,H/v.videoHeight); let w=v.videoWidth*r, h=v.videoHeight*r;
+function drawFitFx0(g,v,W,H,t,exp){ g.fillStyle='#000'; g.fillRect(0,0,W,H); if(!v||!v.videoWidth) return; const F=window.__fxBypass?null:vfxEff(S.vidfx); const r=Math.min(W/v.videoWidth,H/v.videoHeight); let w=v.videoWidth*r, h=v.videoHeight*r;
   if(!F){ try{ g.drawImage(v,(W-w)/2,(H-h)/2,w,h); }catch(_){} return; }
   const tt=t==null?S.playhead:t; let z=1, fl=0;
   if(F.zoom>0||F.flash>0){ try{ const b=timeToBeat(tt), ph=b-Math.floor(b), bar=BPB(); z=1+0.06*F.zoom*Math.exp(-ph*7); const pb=(b/bar)-Math.floor(b/bar); fl=F.flash*0.55*Math.exp(-pb*bar*6); }catch(_){} }
-  const L=VLOOKS[F.look]||VLOOKS.none; const A={}; VADJ.forEach(([k])=>A[k]=(L.a[k]||0)+((F.adj||{})[k]||0));
+  const L=VLOOKS[F.look]||VLOOKS.none; const LA=F.lookAmt==null?1:F.lookAmt; const A={}; VADJ.forEach(([k])=>A[k]=(L.a[k]||0)*LA+((F.adj||{})[k]||0));
   const src=v; const M=F.mk; const mk=mkOn(M);
   const fon=faceOn(F); if(mk||fon){ if(FM.st===0) fmLoad().catch(()=>{}); if(!exp){ fmDetect(fmDetCan(v)); fmSmooth(); } }
   const G=(VGLlost>3)?false:vglInit();
@@ -6076,7 +6125,7 @@ function drawFitFx0(g,v,W,H,t,exp){ g.fillStyle='#000'; g.fillRect(0,0,W,H); if(
     const ww=w*z/W, hh=h*z/H; gl.uniform4f(U.rc,(1-ww)/2,(1-hh)/2,ww,hh);
     VADJ.forEach(([k])=>gl.uniform1f(U[k],A[k])); gl.uniform1f(U.bty,F.beauty||0); gl.uniform1f(U.glw,F.glow||0); gl.uniform1f(U.vig,F.vig||0); gl.uniform1f(U.grn,F.grain||0); gl.uniform1f(U.fls,fl); gl.uniform1f(U.tm,(tt*24|0)%997/97);
     gl.uniform1f(U.fo,fon?1:0); { const Lm=fon&&(FM.sm||FM.lm); if(Lm&&Lm.length>=468){ const a=Lm[234],b=Lm[454],tp=Lm[10],bt=Lm[152]; const cx=(a.x+b.x)/2, cy=(tp.y+bt.y)/2; const rx=Math.abs(b.x-a.x)/2*1.18, ry=Math.abs(bt.y-tp.y)/2*1.22; gl.uniform4f(U.fc,cx,1-cy,Math.max(.02,rx),Math.max(.02,ry)); } else gl.uniform4f(U.fc,0,0,0,0); }
-    gl.uniform4fv(U.shT,L.shT||[.5,.5,.5,0]); gl.uniform4fv(U.hiT,L.hiT||[.5,.5,.5,0]);
+    gl.uniform4fv(U.shT,L.shT?[L.shT[0],L.shT[1],L.shT[2],L.shT[3]*LA]:[.5,.5,.5,0]); gl.uniform4fv(U.hiT,L.hiT?[L.hiT[0],L.hiT[1],L.hiT[2],L.hiT[3]*LA]:[.5,.5,.5,0]);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4); const ge=gl.getError(); if(ge&&ge!==gl.NO_ERROR){ window.__vfxErr='gl '+ge; } g.drawImage(c,0,0,W,H);
   } else { try{ g.drawImage(src,(W-w*z)/2,(H-h*z)/2,w*z,h*z); }catch(_){} }
   if(mk&&FM.sm){ g.save(); g.translate((W-w*z)/2,(H-h*z)/2); drawMakeup(g,w*z,h*z,FM.sm,M); g.restore(); }
@@ -6100,7 +6149,7 @@ async function vfxDiag(){ const out=[]; const add=x=>{ out.push(x); const el=$('
     const a=videoAt(S.playhead); const v=a&&VPOOL[a.key]; if(v&&v.videoWidth&&FM.st===2){ await fmDetectNow(fmDetCan(v)); add('landmarks: '+(FM.lm?FM.lm.length:0)+' raw '+JSON.stringify((FM.raw||[]).map(x=>typeof x==='number'?+x.toFixed(3):x))+' det '+FM.dw+'x'+FM.dh+(FM.scaled?' scaled':'')+' '+(FM.kind||'')+' '+(FM.err||'')); }
     await new Promise(r=>setTimeout(r,300)); await test('B after-face');
   }catch(e){ add('ERR '+e.message); } }
-function openVidFx(){ let cur=JSON.parse(JSON.stringify(S.vidfx||Object.assign({},VPRESETS.none))); delete cur.n; let tab=window._vfxTab||'ready';
+function openVidFxOld(){ let cur=JSON.parse(JSON.stringify(S.vidfx||Object.assign({},VPRESETS.none))); delete cur.n; let tab=window._vfxTab||'ready';
   const looks=()=>{ try{ return JSON.parse(localStorage.getItem('machrozet_looks')||'[]'); }catch(_){ return []; } }, saveLooks=a=>{ try{ localStorage.setItem('machrozet_looks',JSON.stringify(a)); }catch(_){} };
   const sl=(grp,k,lb,min)=>{ const v=Math.round((grp==='adj'?((cur.adj||{})[k]||0):grp==='mk'?((cur.mk||{})[k]||0):(cur[k]||0))*100); return `<div class="vrow"><span>${lb}</span><input type="range" min="${min||0}" max="100" value="${v}" data-g="${grp}" data-k="${k}"><b>${v}</b></div>`; };
   openSheet(`<h3>🎬✨ אפקטים לוידאו</h3><div class="vfxTop"><canvas id="vfxPrev" width="360" height="640"></canvas></div>
@@ -6429,6 +6478,6 @@ window.__app={S,bufs,importFiles,findClip,analyze,doExport,projEnd,schedule,save
 render();
 loadProject();
 </script>
-<script>window.__HOSTED=true; window.__BUILD="1129-0050"; var _d=document.getElementById("fromDrive"); if(_d) _d.style.display="none"; var _r=document.getElementById("recBtn"); if(_r) _r.style.display=""; if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
+<script>window.__HOSTED=true; window.__BUILD="1129-0139"; var _d=document.getElementById("fromDrive"); if(_d) _d.style.display="none"; var _r=document.getElementById("recBtn"); if(_r) _r.style.display=""; if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
 </body>
 </html>
