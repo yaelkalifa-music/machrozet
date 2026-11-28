@@ -6116,7 +6116,9 @@ function drawFitFx0(g,v,W,H,t,exp){ g.fillStyle='#000'; g.fillRect(0,0,W,H); if(
   const tt=t==null?S.playhead:t; let z=1, fl=0;
   if(F.zoom>0||F.flash>0){ try{ const b=timeToBeat(tt), ph=b-Math.floor(b), bar=BPB(); z=1+0.06*F.zoom*Math.exp(-ph*7); const pb=(b/bar)-Math.floor(b/bar); fl=F.flash*0.55*Math.exp(-pb*bar*6); }catch(_){} }
   const L=VLOOKS[F.look]||VLOOKS.none; const LA=F.lookAmt==null?1:F.lookAmt; const A={}; VADJ.forEach(([k])=>A[k]=(L.a[k]||0)*LA+((F.adj||{})[k]||0));
-  const src=v; const M=F.mk; const mk=mkOn(M);
+  /* go through a 2D canvas first: the browser converts the video's colours (HDR / phone video colour formats) exactly as in the normal view, so the effects start from the same picture and never wash it out */
+  let src=v; try{ const sc=Math.min(1,1920/Math.max(v.videoWidth,v.videoHeight)); const sw=Math.max(2,Math.round(v.videoWidth*sc)), shh=Math.max(2,Math.round(v.videoHeight*sc)); const st=vfxCan('vstage',sw,shh); const sx=st.getContext('2d',{alpha:false}); sx.drawImage(v,0,0,sw,shh); src=st; }catch(_){ src=v; }
+  const M=F.mk; const mk=mkOn(M);
   const fon=faceOn(F); if(mk||fon){ if(FM.st===0) fmLoad().catch(()=>{}); if(!exp){ fmDetect(fmDetCan(v)); fmSmooth(); } }
   const G=(VGLlost>3)?false:vglInit();
   if(G&&!G.gl.isContextLost()){ const {c,gl,U}=G; if(c.width!==W||c.height!==H){ c.width=W; c.height=H; } gl.viewport(0,0,W,H);
@@ -6478,6 +6480,6 @@ window.__app={S,bufs,importFiles,findClip,analyze,doExport,projEnd,schedule,save
 render();
 loadProject();
 </script>
-<script>window.__HOSTED=true; window.__BUILD="1129-0139"; var _d=document.getElementById("fromDrive"); if(_d) _d.style.display="none"; var _r=document.getElementById("recBtn"); if(_r) _r.style.display=""; if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
+<script>window.__HOSTED=true; window.__BUILD="1129-0146"; var _d=document.getElementById("fromDrive"); if(_d) _d.style.display="none"; var _r=document.getElementById("recBtn"); if(_r) _r.style.display=""; if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
 </body>
 </html>
