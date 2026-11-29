@@ -225,6 +225,7 @@ button.emo{font-size:20px;padding-left:6px;padding-right:6px;min-width:44px;disp
 #ruler .tm{position:absolute;bottom:0;font-size:10px;color:#2a1a05;background:var(--gold);border-radius:4px;padding:0 3px;line-height:14px;z-index:3;cursor:pointer;pointer-events:auto}
 .lane{z-index:1}
 .lane{position:relative;height:var(--lane);border-bottom:1px solid var(--line)}
+.rpH span{position:absolute;bottom:32px;left:50%;transform:translateX(-50%);font-size:11px;color:#f2b84b;background:#000a;border-radius:6px;padding:0 4px;white-space:nowrap;pointer-events:none}
 .rpH{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:#f2b84b;border:3px solid #1b1428;box-shadow:0 0 0 2px #f2b84b88;pointer-events:auto;touch-action:none;cursor:ew-resize}
 .thead{position:sticky;left:0;width:var(--hdr);height:100%;background:var(--bg2);border-right:1px solid var(--line);z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:2px 4px;direction:rtl}
 .thead .tn{font-size:12px;line-height:15px;flex:none;color:var(--dim);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -3302,7 +3303,7 @@ function render(){ try{ linkSync(false); }catch(e){ console.warn('link',e); } tr
     const r=th.querySelector('input'); r.onpointerdown=()=>{ r._b=snapState(); }; const lb=th.querySelector('.tdb'); const setDb=db=>{ t.vol=db<=-39.9?0:Math.pow(10,db/20); if(play.tg&&play.tg[t.id]&&!t.mute) play.tg[t.id].gain.value=t.vol; if(lb) lb.textContent=db<=-39.9?'−∞':(db>=0.05?'+':'')+(+db).toFixed(1); }; r.oninput=()=>setDb(+r.value); r.ondblclick=()=>{ pushHist(); r.value=0; setDb(0); scheduleSave(); }; r.onchange=()=>{ if(r._b) pushHist(r._b); r._b=null; };
     lane.appendChild(th);
     t.clips.forEach(c=>lane.appendChild(clipEl(c)));
-    if(t.fxRamp&&t.fxRamp.d>0&&t.fx&&t.fx.on&&(window.__fxPopT===t.id||window.__rampEdit===t.id)){ try{ lane.appendChild(rampEl(t)); }catch(e){ console.warn('ramp',e); } }
+    if(window.__rampEdit===t.id||(fxPts(t)&&t.fx&&t.fx.on&&window.__fxPopT===t.id)){ try{ lane.appendChild(rampEl(t)); }catch(e){ console.warn('ramp',e); } }
     xfZones(t).forEach(z=>{ const x=document.createElement('div'); x.className='xfz'+(z.on?' on':''); x.style.left=(HEADER+z.l*S.pps)+'px'; x.style.width=Math.max(4,(z.r-z.l)*S.pps)+'px'; x.innerHTML=(z.on?'<svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="0" y1="0" x2="100" y2="100"/><line x1="0" y1="100" x2="100" y2="0"/></svg>':'')+'<button class="xfb">'+(z.on?'✖ קרוס ✓':'✖ קרוס?')+'</button>'; const bt=x.querySelector('.xfb'); bt.addEventListener('pointerdown',e=>{ e.stopPropagation(); e.preventDefault(); const f=findClip(z.id); if(!f) return; pushHist(); f.c.xfIn=!f.c.xfIn; render(); if(S.playing) restartPlay(); toast(f.c.xfIn?'קרוספייד ✖ נוסף':'הקרוספייד הוסר'); }); lane.appendChild(x); });
     lanesEl.appendChild(lane);
   });
@@ -3312,20 +3313,32 @@ function render(){ try{ linkSync(false); }catch(e){ console.warn('link',e); } tr
   placePlayhead(); updPanel(); updUndo(); stickNames();
 }
 function esc(s){ return String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m])); }
+/* 📈 effects amount along the song: points the user draws on the track (0 = no effects, 100% = full) */
+function fxPts(t){ if(!t) return null; if(!t.fxAuto&&t.fxRamp&&t.fxRamp.d>0){ const r=t.fxRamp; t.fxAuto=[{t:Math.max(0,r.s-0.01),v:0},{t:r.s+r.d,v:1}]; if(r.s>0.02) t.fxAuto.unshift({t:0,v:0}); delete t.fxRamp; } return (t.fxAuto&&t.fxAuto.length)?t.fxAuto:null; }
+function fxAt(P,x){ if(x<=P[0].t) return P[0].v; for(let i=1;i<P.length;i++){ if(x<=P[i].t){ const a=P[i-1], b=P[i]; return a.v+(b.v-a.v)*((x-a.t)/Math.max(1e-6,b.t-a.t)); } } return P[P.length-1].v; }
+function fxAutoParam(Pm,mult,t,from,base,inv){ const P=fxPts(t); if(!P) return false; const f=v=>(inv?1-v:v)*mult; Pm.setValueAtTime(f(fxAt(P,from)),base); P.forEach(p=>{ if(p.t>from) Pm.linearRampToValueAtTime(f(p.v),base+(p.t-from)); }); return true; }
 function rampEdit(t){ const pop=$('fxPop'); if(pop) pop.style.display='none'; window.__fxPopT=null; window.__rampEdit=t.id;
-  let bar=$('rampBar'); if(!bar){ bar=document.createElement('div'); bar.id='rampBar'; bar.style.cssText='position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:80;background:#2b2412;border:2px solid #f2b84b;color:#fff;border-radius:16px;padding:8px 10px;display:flex;gap:10px;align-items:center;box-shadow:0 6px 20px #000a;max-width:94vw'; document.body.appendChild(bar); }
-  bar.innerHTML='<span style="font-size:14px">📈 גוררים את הנקודות הזהובות</span><button id="rampDone" class="pri" style="flex:0 0 auto">✓ סיום</button>'; bar.hidden=false;
-  $('rampDone').onclick=()=>{ window.__rampEdit=null; bar.hidden=true; render(); toast('📈 נשמר'); };
-  render(); try{ scroller.scrollLeft=Math.max(0,t.fxRamp.s*S.pps-60); const ti=S.tracks.indexOf(t); const ln=document.querySelectorAll('#lanes .lane')[ti]; if(ln) ln.scrollIntoView({block:'nearest'}); }catch(_){} }
-/* 📈 graph of the gradual effects on the track: flat (no effects) → rising → full; drag the two dots */
-function rampEl(t){ const r=t.fxRamp; const H=LANE_H-10, W=Math.max(1,contentWidth()-HEADER); const x1=r.s*S.pps, x2=(r.s+r.d)*S.pps, lo=H-6, hi=8;
-  const d=document.createElement('div'); d.className='ramp'; d.style.cssText=`position:absolute;left:${HEADER}px;top:4px;width:${W}px;height:${H}px;pointer-events:none;z-index:3`;
-  d.innerHTML=`<svg width="${W}" height="${H}" style="position:absolute;inset:0;overflow:visible"><path d="M0 ${lo} L${x1} ${lo} L${x2} ${hi} L${W} ${hi} L${W} ${H} L0 ${H}Z" fill="#f2b84b22"/><polyline points="0,${lo} ${x1},${lo} ${x2},${hi} ${W},${hi}" fill="none" stroke="#f2b84b" stroke-width="2.5" stroke-linejoin="round"/>
-    <text x="${Math.max(4,x1-4)}" y="${lo-6}" fill="#f2b84b" font-size="11" text-anchor="end">בלי אפקטים</text><text x="${x2+6}" y="${hi+12}" fill="#f2b84b" font-size="11">✨ אפקטים מלאים</text></svg>
-    <div class="rpH" data-h="s" style="left:${x1}px;top:${lo}px"></div><div class="rpH" data-h="e" style="left:${x2}px;top:${hi}px"></div>`;
-  d.querySelectorAll('.rpH').forEach(h=>{ h.onpointerdown=e=>{ e.preventDefault(); e.stopPropagation(); try{ h.setPointerCapture(e.pointerId); }catch(_){} pushHist(); const X0=e.clientX, s0=r.s, d0=r.d;
-    h.onpointermove=ev=>{ const dt=(ev.clientX-X0)/S.pps*(document.documentElement.dir==='rtl'&&false?-1:1); if(h.dataset.h==='s'){ r.s=Math.max(0,s0+dt); } else { r.d=Math.max(0.3,d0+dt); } const nx1=r.s*S.pps, nx2=(r.s+r.d)*S.pps; const pl=d.querySelector('polyline'), pa=d.querySelector('path'); pl.setAttribute('points',`0,${lo} ${nx1},${lo} ${nx2},${hi} ${W},${hi}`); pa.setAttribute('d',`M0 ${lo} L${nx1} ${lo} L${nx2} ${hi} L${W} ${hi} L${W} ${H} L0 ${H}Z`); d.querySelector('[data-h=s]').style.left=nx1+'px'; d.querySelector('[data-h=e]').style.left=nx2+'px'; const tx=d.querySelectorAll('text'); tx[0].setAttribute('x',Math.max(4,nx1-4)); tx[1].setAttribute('x',nx2+6); };
-    h.onpointerup=h.onpointercancel=()=>{ h.onpointermove=null; h.onpointerup=null; S._dirty=true; updDirty(); scheduleSave(); if(S.playing) restartPlay(); toast('📈 מ־'+fmtTime(r.s).replace(/\.\d+$/,'')+' עד '+fmtTime(r.s+r.d).replace(/\.\d+$/,''),1500); }; }; });
+  if(!fxPts(t)){ pushHist(); t.fxAuto=[{t:0,v:1}]; } if(!(t.fx&&t.fx.on)){ t.fx=Object.assign({on:true,preset:'natural'},FX_PRESETS.natural,{tune:(t.fx||{}).tune}); }
+  let bar=$('rampBar'); if(!bar){ bar=document.createElement('div'); bar.id='rampBar'; bar.style.cssText='position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:80;background:#2b2412;border:2px solid #f2b84b;color:#fff;border-radius:16px;padding:8px 10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;box-shadow:0 6px 20px #000a;width:min(94vw,440px)'; document.body.appendChild(bar); }
+  bar.innerHTML='<div style="width:100%;font-size:13px;text-align:center">📈 <b>כמה אפקטים לאורך השיר</b> — למעלה 100%, למטה בלי.<br>נגיעה על הערוץ = נקודה חדשה · גוררים נקודה · נגיעה כפולה בנקודה = מחיקה</div><button id="rampClr">🗑 לנקות</button><button id="rampDone" class="pri">✓ סיום</button>'; bar.hidden=false;
+  $('rampDone').onclick=()=>{ window.__rampEdit=null; bar.hidden=true; render(); if(S.playing) restartPlay(); };
+  $('rampClr').onclick=()=>{ pushHist(); t.fxAuto=[{t:0,v:1}]; render(); if(S.playing) restartPlay(); toast('האפקטים מלאים לאורך כל השיר'); };
+  render(); try{ const ti=S.tracks.indexOf(t); const ln=document.querySelectorAll('#lanes .lane')[ti]; if(ln) ln.scrollIntoView({block:'nearest'}); }catch(_){} }
+function rampEl(t){ const P=fxPts(t)||[{t:0,v:1}]; const ed=window.__rampEdit===t.id; const H=LANE_H-10, W=Math.max(1,contentWidth()-HEADER), pad=14;
+  const X=x=>x*S.pps, Y=v=>pad+(1-v)*(H-2*pad), T=px=>Math.max(0,px/S.pps), V=py=>clamp(1-(py-pad)/(H-2*pad),0,1);
+  const d=document.createElement('div'); d.className='ramp'+(ed?' ed':''); d.style.cssText=`position:absolute;left:${HEADER}px;top:4px;width:${W}px;height:${H}px;z-index:6;pointer-events:${ed?'auto':'none'};touch-action:${ed?'none':'auto'};${ed?'background:#0006;':''}`;
+  const draw=()=>{ const pts=P.map(p=>[X(p.t),Y(p.v)]); const line=[[0,pts[0][1]],...pts,[W,pts[pts.length-1][1]]];
+    d.innerHTML=`<svg width="${W}" height="${H}" style="position:absolute;inset:0;overflow:visible"><text x="4" y="${pad-3}" fill="#f2b84b88" font-size="10">100%</text><text x="4" y="${H-3}" fill="#f2b84b88" font-size="10">בלי</text><path d="M${line.map(q=>q.join(' ')).join(' L')} L${W} ${H} L0 ${H}Z" fill="#f2b84b22"/><polyline points="${line.map(q=>q.join(',')).join(' ')}" fill="none" stroke="#f2b84b" stroke-width="2.5" stroke-linejoin="round"/></svg>`+
+      (ed?P.map((p,i)=>`<div class="rpH" data-i="${i}" style="left:${X(p.t)}px;top:${Y(p.v)}px"><span style="${p.v>0.6?'bottom:auto;top:32px':''}">${Math.round(p.v*100)}%</span></div>`).join(''):''); };
+  draw(); if(!ed) return d;
+  const save=()=>{ P.sort((a,b)=>a.t-b.t); t.fxAuto=P; S._dirty=true; updDirty(); scheduleSave(); if(S.playing) restartPlay(); };
+  const loc=e=>{ const r=d.getBoundingClientRect(); return [e.clientX-r.left,e.clientY-r.top]; };
+  let drag=-1, lastTap={i:-1,t:0};
+  d.onpointerdown=e=>{ e.preventDefault(); e.stopPropagation(); const h=e.target.closest('.rpH'); try{ d.setPointerCapture(e.pointerId); }catch(_){}
+    if(h){ const i=+h.dataset.i; const now=Date.now(); if(lastTap.i===i&&now-lastTap.t<350&&P.length>1){ pushHist(); P.splice(i,1); lastTap={i:-1,t:0}; save(); draw(); return; } lastTap={i,t:now}; pushHist(); drag=i; return; }
+    const [x,y]=loc(e); pushHist(); const np={t:T(x),v:V(y)}; P.push(np); P.sort((a,b)=>a.t-b.t); drag=P.indexOf(np); draw(); };
+  d.onpointermove=e=>{ if(drag<0) return; const [x,y]=loc(e); const p=P[drag]; const lo=drag>0?P[drag-1].t+0.02:0, hi=drag<P.length-1?P[drag+1].t-0.02:1e9; p.t=clamp(T(x),lo,hi); p.v=V(y); draw(); };
+  d.onpointerup=d.onpointercancel=()=>{ if(drag>=0){ drag=-1; save(); draw(); } };
   return d; }
 function clipEl(c){
   const b=bufs[c.buf]; const el=document.createElement('div'); el.className='clip'+(S.sel===c.id&&!MS.on?' sel':'')+(MS.on&&MS.set.has(c.id)?' msel':''); el.dataset.id=c.id;
@@ -3741,9 +3754,9 @@ function trackFx(c,t,fx,inp,dest,from){
       ${sl('comp','🎚 קומפרסור (מולטיבנד)',0,1,0.05,fx.comp,Math.round(fx.comp*100)+'%')}
       ${sl('rev','🌫 ריוורב',0,1,0.02,fx.rev,Math.round(fx.rev*100)+'%')}
       ${sl('echo','🔁 אקו',0,1,0.02,fx.echo,Math.round(fx.echo*100)+'%')}
-      <div class="fxt"><div class="fxtr"><b>📈 אפקטים בהדרגה</b>${t.fxRamp?`<span class="hint">מ־${fmtTime(t.fxRamp.s).replace(/\.\d+$/,'')} · ${t.fxRamp.d} שנ׳</span>`:''}</div>
-        <div class="hint" style="margin:2px 0 4px">עד הנקודה — בלי אפקטים, ואז הם עולים לאט לאט</div>
-        <div class="fxtr"><button class="frSet ${t.fxRamp?'on':''}">📍 מהסמן</button><select class="frD">${[2,4,8,16,30].map(d=>`<option value="${d}" ${(t.fxRamp?t.fxRamp.d:8)===d?'selected':''}>${d} שנ׳</option>`).join('')}</select>${t.fxRamp?'<button class="frOff">✕ בלי</button>':''}</div>${t.fxRamp?'<button class="frEdit" style="width:100%;margin-top:6px">✏️ לערוך בגרף על הטיימליין</button>':''}</div></div>
+      <div class="fxt"><div class="fxtr"><b>📈 כמה אפקטים לאורך השיר</b></div>
+        <div class="hint" style="margin:2px 0 4px">מציירים על הטיימליין: איפה בלי אפקטים, איפה מעט, איפה מלא</div>
+        <div class="fxtr"><button class="frEdit ${fxPts(t)?'on':''}" style="flex:1">✏️ לצייר על הטיימליין</button>${fxPts(t)?'<button class="frOff">✕ בלי</button>':''}</div></div></div>
       ${(()=>{ const tu=fx.tune||{}; const auto=(tu.key==null||tu.key==='auto'); const cl0=t.clips[0]; const ak=cl0?tuneParams({key:'auto',scale:'auto'},cl0,bufs[cl0.buf]):null; const sl2=v=>v<34?'עדין':v<67?'בינוני':'חזק';
         return `<div class="fxt"><div class="fxtr"><b>🎯 אוטוטיון</b><button class="tuOn ${tu.on?'on':''}">${tu.on?'דולק':'כבוי'}</button></div>
         ${(()=>{ const y=ytOf(tu); const ys=(k,lb,min,max,step,fmt)=>`<label class="fxr"><span>${lb}</span><input type="range" class="ytS" data-y="${k}" min="${min}" max="${max}" step="${step}" value="${y[k]}"><b>${fmt(+y[k])}</b></label>`;
@@ -3753,10 +3766,8 @@ function trackFx(c,t,fx,inp,dest,from){
         <div class="fxtr k"><span>סולם</span><select class="tuKey"><option value="auto" ${auto?'selected':''}>אוטומטי${ak?' ('+KEY_HE[ak.tonic]+' '+SCNAME[ak.scale]+')':''}</option>${KEY_HE.map((n,i)=>`<option value="${i}" ${!auto&&+tu.key===i?'selected':''}>${n}</option>`).join('')}</select>
         <select class="tuSc" ${auto?'disabled':''}>${[1,2,3,4,0].map(k=>`<option value="${k}" ${!auto&&+tu.scale===k?'selected':''}>${SCNAME[k]}</option>`).join('')}</select></div></div>`; })()}`;
     pop.querySelector('.fxx').onclick=()=>{ pop.style.display='none'; if(window.__fxPopT){ window.__fxPopT=null; render(); } };
-    pop.querySelector('.frSet').onclick=()=>{ if(!hist){ pushHist(); hist=true; } if(!(t.fx&&t.fx.on)){ t.fx=Object.assign({on:true,preset:'natural'},FX_PRESETS.natural,{tune:(t.fx||{}).tune}); } t.fxRamp={s:Math.max(0,S.playhead),d:+pop.querySelector('.frD').value}; restart(); rampEdit(t); toast('📈 מ־'+fmtTime(t.fxRamp.s).replace(/\.\d+$/,'')+' האפקטים נכנסים לאט ('+t.fxRamp.d+' שנ׳). לפני זה — בלי אפקטים',3500); };
-    pop.querySelector('.frD').onchange=e=>{ if(t.fxRamp){ if(!hist){ pushHist(); hist=true; } t.fxRamp.d=+e.target.value; draw(); restart(); } };
-    { const fe=pop.querySelector('.frEdit'); if(fe) fe.onclick=()=>rampEdit(t); }
-    { const fo=pop.querySelector('.frOff'); if(fo) fo.onclick=()=>{ if(!hist){ pushHist(); hist=true; } delete t.fxRamp; draw(); render(); restart(); }; }
+    pop.querySelector('.frEdit').onclick=()=>rampEdit(t);
+    { const fo=pop.querySelector('.frOff'); if(fo) fo.onclick=()=>{ if(!hist){ pushHist(); hist=true; } delete t.fxRamp; delete t.fxAuto; draw(); render(); restart(); }; }
     const setTu=chg=>{ if(!hist){ pushHist(); hist=true; } const cur=t.fx||Object.assign({on:!!t.vocal,preset:'natural'},FX_PRESETS.natural); const tu=Object.assign({on:false,str:30,key:'auto',scale:'auto'},cur.tune||{},chg); t.fx=Object.assign({},cur,{tune:tu}); delete t.fx.label; render(); restart(); if(tu.on) prepTune(new Set([t.id])); };
     pop.querySelector('.tuOn').onclick=()=>{ const on=!(fx.tune&&fx.tune.on); setTu({on}); draw(); };
     const ts=pop.querySelector('.tuStr'); if(ts){ ts.oninput=()=>{ const v=+ts.value; ts.nextElementSibling.textContent=v<34?'עדין':v<67?'בינוני':'חזק'; }; ts.onchange=()=>setTu({str:+ts.value,on:true}); }
@@ -3771,14 +3782,14 @@ function trackFx(c,t,fx,inp,dest,from){
     pop.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ if(!hist){ pushHist(); hist=true; } const k=b.dataset.p; if(k==='off') t.fx=Object.assign({},fx,{on:false}); else t.fx=Object.assign({on:true,preset:k},FX_PRESETS[k],{tune:fx.tune}); delete t.fx.label; draw(); render(); restart(); });
     pop.querySelectorAll('input[data-k]').forEach(r=>{ r.oninput=()=>{ if(!hist){ pushHist(); hist=true; } const base=t.fx&&t.fx.on!==false?t.fx:Object.assign({preset:'natural'},FX_PRESETS.natural,{tune:fx.tune}); t.fx=Object.assign({},base,{on:true,preset:'custom'}); delete t.fx.label; t.fx[r.dataset.k]=parseFloat(r.value); const k=r.dataset.k, v=t.fx[k]; r.nextElementSibling.textContent=k==='low'?Math.round(v)+'Hz':Math.round(v*100)+'%'; pop.querySelectorAll('[data-p]').forEach(b=>b.classList.remove('on')); pop.querySelector('.fxdim')&&pop.querySelector('.fxdim').classList.remove('fxdim'); restart(); }; r.onchange=()=>render(); });
   }
-  window.openTrackFx=(t,anchor)=>{ cur=t; hist=false; draw(); pop.style.display='block'; if(window.__fxPopT!==t.id){ window.__fxPopT=t.id; if(t.fxRamp) setTimeout(render,0); } const r=anchor.getBoundingClientRect(); const w=Math.min(330,innerWidth-12); pop.style.width=w+'px'; let left=r.right+6; if(left+w>innerWidth-6) left=Math.max(6,innerWidth-w-6); pop.style.left=left+'px'; const top=Math.max(6,Math.min(r.top-10,innerHeight-pop.offsetHeight-6)); pop.style.top=top+'px'; };
+  window.openTrackFx=(t,anchor)=>{ cur=t; hist=false; draw(); pop.style.display='block'; if(window.__fxPopT!==t.id){ window.__fxPopT=t.id; if(fxPts(t)) setTimeout(render,0); } const r=anchor.getBoundingClientRect(); const w=Math.min(330,innerWidth-12); pop.style.width=w+'px'; let left=r.right+6; if(left+w>innerWidth-6) left=Math.max(6,innerWidth-w-6); pop.style.left=left+'px'; const top=Math.max(6,Math.min(r.top-10,innerHeight-pop.offsetHeight-6)); pop.style.top=top+'px'; };
   document.addEventListener('pointerdown',e=>{ if(pop.style.display==='block'&&!e.target.closest('#fxPop,.fxb,.rpH')){ pop.style.display='none'; if(window.__fxPopT){ window.__fxPopT=null; setTimeout(render,0); } } },true);
 })();
-function fxRampAuto(P,v,t,from,base){ const r=t&&t.fxRamp; if(!r||!(r.d>0)) return; const at=x=>base+(x-from), wv=x=>clamp((x-r.s)/r.d,0,1); P.setValueAtTime(v*wv(from),base); if(from<r.s+r.d){ if(from<r.s) P.setValueAtTime(0,at(r.s)); P.linearRampToValueAtTime(v,at(r.s+r.d)); } }
+function fxRampAuto(P,v,t,from,base){ fxAutoParam(P,v,t,from,base,false); }
 function schedule(c,dest,from,base,only,skip){
   const nodes=[], tg={}; let rev=null; const getRev=()=>{ if(!rev){ rev=c.createConvolver(); rev.buffer=makeIR(c); const rg=c.createGain(); rg.gain.value=0.9; rev.connect(rg); rg.connect(dest); } return rev; };
   const anySolo=S.tracks.some(t=>t.solo);
-  S.tracks.forEach(t=>{ const g=c.createGain(); g.gain.value=only?(only.has(t.id)?t.vol:0):((t.mute||(anySolo&&!t.solo))?0:t.vol); if(only&&!only.has(t.id)) return; if(!only&&window.__recMute===t.id) g.gain.value=0; if(c.createStereoPanner){ const pn=c.createStereoPanner(); pn.pan.value=clamp(t.pan||0,-1,1); g.connect(pn); pn.connect(dest); g._pan=pn; } else g.connect(dest); tg[t.id]=g; const tfx=window.__fxBypass?null:fxOf(t); let tin=g; if(tfx){ tin=c.createGain(); if(t.fxRamp&&t.fxRamp.d>0){ const wet=c.createGain(), dry=c.createGain(); tin.connect(wet); tin.connect(dry); dry.connect(g); trackFx(c,t,tfx,wet,g,from); const r=t.fxRamp, at=x=>base+(x-from), wv=x=>clamp((x-r.s)/r.d,0,1), w0=wv(from); wet.gain.setValueAtTime(w0,base); dry.gain.setValueAtTime(1-w0,base); if(from<r.s+r.d){ if(from<r.s){ wet.gain.setValueAtTime(0,at(r.s)); dry.gain.setValueAtTime(1,at(r.s)); } wet.gain.linearRampToValueAtTime(1,at(r.s+r.d)); dry.gain.linearRampToValueAtTime(0,at(r.s+r.d)); } } else trackFx(c,t,tfx,tin,g,from); }
+  S.tracks.forEach(t=>{ const g=c.createGain(); g.gain.value=only?(only.has(t.id)?t.vol:0):((t.mute||(anySolo&&!t.solo))?0:t.vol); if(only&&!only.has(t.id)) return; if(!only&&window.__recMute===t.id) g.gain.value=0; if(c.createStereoPanner){ const pn=c.createStereoPanner(); pn.pan.value=clamp(t.pan||0,-1,1); g.connect(pn); pn.connect(dest); g._pan=pn; } else g.connect(dest); tg[t.id]=g; const tfx=window.__fxBypass?null:fxOf(t); let tin=g; if(tfx){ tin=c.createGain(); if(fxPts(t)){ const wet=c.createGain(), dry=c.createGain(); tin.connect(wet); tin.connect(dry); dry.connect(g); trackFx(c,t,tfx,wet,g,from); fxAutoParam(wet.gain,1,t,from,base,false); fxAutoParam(dry.gain,1,t,from,base,true); } else trackFx(c,t,tfx,tin,g,from); }
     t.clips.forEach(cl=>{ if(skip&&cl.id===skip) return; const end=cl.start+cl.dur; if(end<=from+0.001) return; const b=bufs[cl.buf]; if(!b) return;
       const st=Math.max(cl.start,from), when=base+(st-from), off=cl.offset+(st-cl.start), dur=end-st;
       const s=c.createBufferSource(); s.buffer=(tfx&&tunedBuf(t,tfx,cl,b))||b.buffer; const cg=c.createGain(); if(cl.kar&&b.buffer.numberOfChannels>1) karaoke(c,s,cg); else s.connect(cg); const vo=window.__fxBypass?cg:vfxChain(c,cl.vfx,cg); vo.connect(tin);
@@ -6487,6 +6498,6 @@ window.__app={S,bufs,importFiles,findClip,analyze,doExport,projEnd,schedule,save
 render();
 loadProject();
 </script>
-<script>window.__HOSTED=true; window.__BUILD="1129-0233"; var _d=document.getElementById("fromDrive"); if(_d) _d.style.display="none"; var _r=document.getElementById("recBtn"); if(_r) _r.style.display=""; if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
+<script>window.__HOSTED=true; window.__BUILD="1129-0241"; var _d=document.getElementById("fromDrive"); if(_d) _d.style.display="none"; var _r=document.getElementById("recBtn"); if(_r) _r.style.display=""; if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
 </body>
 </html>
