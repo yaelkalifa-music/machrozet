@@ -180,6 +180,7 @@ header label{display:flex;align-items:center;gap:4px;color:var(--dim);font-size:
 #camPrev{position:fixed;left:50%;top:58px;height:min(64vh,calc(100vh - 150px));width:auto;max-width:92vw;transform:translateX(-50%) scaleX(-1);border-radius:16px;border:3px solid #ff4d6d;z-index:70;background:#000;box-shadow:0 8px 30px #000c;touch-action:none}
 #camPrev[hidden]{display:none}
 #cFxRow[hidden]{display:none!important}
+#rampBar[hidden]{display:none!important}
 .rcGrp>label{display:block;margin:3px 0}.rcGrp{border:1px solid #ffffff1f;border-radius:12px;padding:6px 8px 4px;margin:0 0 8px;background:#ffffff08}.rcGh{font-weight:700;font-size:13px;color:#f2b84b;margin-bottom:2px}
 body.camBack #camPrev,body.camBack #camSrc.camShow{transform:translateX(-50%)}body.camBack #camPrev.small,body.camBack #camSrc.camShow.small{transform:none}
  #prompter{position:fixed;left:0;right:0;top:0;height:42vh;z-index:80;background:transparent;display:flex;flex-direction:column;color:#fff;pointer-events:none}#prompter .prView,#prompter .prBar{pointer-events:auto}
@@ -224,7 +225,7 @@ button.emo{font-size:20px;padding-left:6px;padding-right:6px;min-width:44px;disp
 #ruler .tm{position:absolute;bottom:0;font-size:10px;color:#2a1a05;background:var(--gold);border-radius:4px;padding:0 3px;line-height:14px;z-index:3;cursor:pointer;pointer-events:auto}
 .lane{z-index:1}
 .lane{position:relative;height:var(--lane);border-bottom:1px solid var(--line)}
-.rpH{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:#f2b84b;border:3px solid #1b1428;box-shadow:0 0 0 2px #f2b84b88;pointer-events:auto;touch-action:none;cursor:ew-resize}
+.rpH{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:#f2b84b;border:3px solid #1b1428;box-shadow:0 0 0 2px #f2b84b88;pointer-events:auto;touch-action:none;cursor:ew-resize}
 .thead{position:sticky;left:0;width:var(--hdr);height:100%;background:var(--bg2);border-right:1px solid var(--line);z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:2px 4px;direction:rtl}
 .thead .tn{font-size:12px;line-height:15px;flex:none;color:var(--dim);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .thead button{min-height:26px;height:26px;padding:0 8px;font-size:12px;border-radius:7px}
@@ -3301,7 +3302,7 @@ function render(){ try{ linkSync(false); }catch(e){ console.warn('link',e); } tr
     const r=th.querySelector('input'); r.onpointerdown=()=>{ r._b=snapState(); }; const lb=th.querySelector('.tdb'); const setDb=db=>{ t.vol=db<=-39.9?0:Math.pow(10,db/20); if(play.tg&&play.tg[t.id]&&!t.mute) play.tg[t.id].gain.value=t.vol; if(lb) lb.textContent=db<=-39.9?'−∞':(db>=0.05?'+':'')+(+db).toFixed(1); }; r.oninput=()=>setDb(+r.value); r.ondblclick=()=>{ pushHist(); r.value=0; setDb(0); scheduleSave(); }; r.onchange=()=>{ if(r._b) pushHist(r._b); r._b=null; };
     lane.appendChild(th);
     t.clips.forEach(c=>lane.appendChild(clipEl(c)));
-    if(t.fxRamp&&t.fxRamp.d>0&&t.fx&&t.fx.on&&(window.__fxPopT===t.id||(S.sel&&t.clips.some(c=>c.id===S.sel)))){ try{ lane.appendChild(rampEl(t)); }catch(e){ console.warn('ramp',e); } }
+    if(t.fxRamp&&t.fxRamp.d>0&&t.fx&&t.fx.on&&(window.__fxPopT===t.id||window.__rampEdit===t.id)){ try{ lane.appendChild(rampEl(t)); }catch(e){ console.warn('ramp',e); } }
     xfZones(t).forEach(z=>{ const x=document.createElement('div'); x.className='xfz'+(z.on?' on':''); x.style.left=(HEADER+z.l*S.pps)+'px'; x.style.width=Math.max(4,(z.r-z.l)*S.pps)+'px'; x.innerHTML=(z.on?'<svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="0" y1="0" x2="100" y2="100"/><line x1="0" y1="100" x2="100" y2="0"/></svg>':'')+'<button class="xfb">'+(z.on?'✖ קרוס ✓':'✖ קרוס?')+'</button>'; const bt=x.querySelector('.xfb'); bt.addEventListener('pointerdown',e=>{ e.stopPropagation(); e.preventDefault(); const f=findClip(z.id); if(!f) return; pushHist(); f.c.xfIn=!f.c.xfIn; render(); if(S.playing) restartPlay(); toast(f.c.xfIn?'קרוספייד ✖ נוסף':'הקרוספייד הוסר'); }); lane.appendChild(x); });
     lanesEl.appendChild(lane);
   });
@@ -3311,6 +3312,11 @@ function render(){ try{ linkSync(false); }catch(e){ console.warn('link',e); } tr
   placePlayhead(); updPanel(); updUndo(); stickNames();
 }
 function esc(s){ return String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m])); }
+function rampEdit(t){ const pop=$('fxPop'); if(pop) pop.style.display='none'; window.__fxPopT=null; window.__rampEdit=t.id;
+  let bar=$('rampBar'); if(!bar){ bar=document.createElement('div'); bar.id='rampBar'; bar.style.cssText='position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:80;background:#2b2412;border:2px solid #f2b84b;color:#fff;border-radius:16px;padding:8px 10px;display:flex;gap:10px;align-items:center;box-shadow:0 6px 20px #000a;max-width:94vw'; document.body.appendChild(bar); }
+  bar.innerHTML='<span style="font-size:14px">📈 גוררים את הנקודות הזהובות</span><button id="rampDone" class="pri" style="flex:0 0 auto">✓ סיום</button>'; bar.hidden=false;
+  $('rampDone').onclick=()=>{ window.__rampEdit=null; bar.hidden=true; render(); toast('📈 נשמר'); };
+  render(); try{ scroller.scrollLeft=Math.max(0,t.fxRamp.s*S.pps-60); const ti=S.tracks.indexOf(t); const ln=document.querySelectorAll('#lanes .lane')[ti]; if(ln) ln.scrollIntoView({block:'nearest'}); }catch(_){} }
 /* 📈 graph of the gradual effects on the track: flat (no effects) → rising → full; drag the two dots */
 function rampEl(t){ const r=t.fxRamp; const H=LANE_H-10, W=Math.max(1,contentWidth()-HEADER); const x1=r.s*S.pps, x2=(r.s+r.d)*S.pps, lo=H-6, hi=8;
   const d=document.createElement('div'); d.className='ramp'; d.style.cssText=`position:absolute;left:${HEADER}px;top:4px;width:${W}px;height:${H}px;pointer-events:none;z-index:3`;
@@ -3737,7 +3743,7 @@ function trackFx(c,t,fx,inp,dest,from){
       ${sl('echo','🔁 אקו',0,1,0.02,fx.echo,Math.round(fx.echo*100)+'%')}
       <div class="fxt"><div class="fxtr"><b>📈 אפקטים בהדרגה</b>${t.fxRamp?`<span class="hint">מ־${fmtTime(t.fxRamp.s).replace(/\.\d+$/,'')} · ${t.fxRamp.d} שנ׳</span>`:''}</div>
         <div class="hint" style="margin:2px 0 4px">עד הנקודה — בלי אפקטים, ואז הם עולים לאט לאט</div>
-        <div class="fxtr"><button class="frSet ${t.fxRamp?'on':''}">📍 מהסמן</button><select class="frD">${[2,4,8,16,30].map(d=>`<option value="${d}" ${(t.fxRamp?t.fxRamp.d:8)===d?'selected':''}>${d} שנ׳</option>`).join('')}</select>${t.fxRamp?'<button class="frOff">✕ בלי</button>':''}</div></div></div>
+        <div class="fxtr"><button class="frSet ${t.fxRamp?'on':''}">📍 מהסמן</button><select class="frD">${[2,4,8,16,30].map(d=>`<option value="${d}" ${(t.fxRamp?t.fxRamp.d:8)===d?'selected':''}>${d} שנ׳</option>`).join('')}</select>${t.fxRamp?'<button class="frOff">✕ בלי</button>':''}</div>${t.fxRamp?'<button class="frEdit" style="width:100%;margin-top:6px">✏️ לערוך בגרף על הטיימליין</button>':''}</div></div>
       ${(()=>{ const tu=fx.tune||{}; const auto=(tu.key==null||tu.key==='auto'); const cl0=t.clips[0]; const ak=cl0?tuneParams({key:'auto',scale:'auto'},cl0,bufs[cl0.buf]):null; const sl2=v=>v<34?'עדין':v<67?'בינוני':'חזק';
         return `<div class="fxt"><div class="fxtr"><b>🎯 אוטוטיון</b><button class="tuOn ${tu.on?'on':''}">${tu.on?'דולק':'כבוי'}</button></div>
         ${(()=>{ const y=ytOf(tu); const ys=(k,lb,min,max,step,fmt)=>`<label class="fxr"><span>${lb}</span><input type="range" class="ytS" data-y="${k}" min="${min}" max="${max}" step="${step}" value="${y[k]}"><b>${fmt(+y[k])}</b></label>`;
@@ -3747,8 +3753,9 @@ function trackFx(c,t,fx,inp,dest,from){
         <div class="fxtr k"><span>סולם</span><select class="tuKey"><option value="auto" ${auto?'selected':''}>אוטומטי${ak?' ('+KEY_HE[ak.tonic]+' '+SCNAME[ak.scale]+')':''}</option>${KEY_HE.map((n,i)=>`<option value="${i}" ${!auto&&+tu.key===i?'selected':''}>${n}</option>`).join('')}</select>
         <select class="tuSc" ${auto?'disabled':''}>${[1,2,3,4,0].map(k=>`<option value="${k}" ${!auto&&+tu.scale===k?'selected':''}>${SCNAME[k]}</option>`).join('')}</select></div></div>`; })()}`;
     pop.querySelector('.fxx').onclick=()=>{ pop.style.display='none'; if(window.__fxPopT){ window.__fxPopT=null; render(); } };
-    pop.querySelector('.frSet').onclick=()=>{ if(!hist){ pushHist(); hist=true; } if(!(t.fx&&t.fx.on)){ t.fx=Object.assign({on:true,preset:'natural'},FX_PRESETS.natural,{tune:(t.fx||{}).tune}); } t.fxRamp={s:Math.max(0,S.playhead),d:+pop.querySelector('.frD').value}; draw(); render(); restart(); toast('📈 מ־'+fmtTime(t.fxRamp.s).replace(/\.\d+$/,'')+' האפקטים נכנסים לאט ('+t.fxRamp.d+' שנ׳). לפני זה — בלי אפקטים',3500); };
+    pop.querySelector('.frSet').onclick=()=>{ if(!hist){ pushHist(); hist=true; } if(!(t.fx&&t.fx.on)){ t.fx=Object.assign({on:true,preset:'natural'},FX_PRESETS.natural,{tune:(t.fx||{}).tune}); } t.fxRamp={s:Math.max(0,S.playhead),d:+pop.querySelector('.frD').value}; restart(); rampEdit(t); toast('📈 מ־'+fmtTime(t.fxRamp.s).replace(/\.\d+$/,'')+' האפקטים נכנסים לאט ('+t.fxRamp.d+' שנ׳). לפני זה — בלי אפקטים',3500); };
     pop.querySelector('.frD').onchange=e=>{ if(t.fxRamp){ if(!hist){ pushHist(); hist=true; } t.fxRamp.d=+e.target.value; draw(); restart(); } };
+    { const fe=pop.querySelector('.frEdit'); if(fe) fe.onclick=()=>rampEdit(t); }
     { const fo=pop.querySelector('.frOff'); if(fo) fo.onclick=()=>{ if(!hist){ pushHist(); hist=true; } delete t.fxRamp; draw(); render(); restart(); }; }
     const setTu=chg=>{ if(!hist){ pushHist(); hist=true; } const cur=t.fx||Object.assign({on:!!t.vocal,preset:'natural'},FX_PRESETS.natural); const tu=Object.assign({on:false,str:30,key:'auto',scale:'auto'},cur.tune||{},chg); t.fx=Object.assign({},cur,{tune:tu}); delete t.fx.label; render(); restart(); if(tu.on) prepTune(new Set([t.id])); };
     pop.querySelector('.tuOn').onclick=()=>{ const on=!(fx.tune&&fx.tune.on); setTu({on}); draw(); };
@@ -6480,6 +6487,6 @@ window.__app={S,bufs,importFiles,findClip,analyze,doExport,projEnd,schedule,save
 render();
 loadProject();
 </script>
-<script>window.__HOSTED=true; window.__BUILD="1129-0228"; var _d=document.getElementById("fromDrive"); if(_d) _d.style.display="none"; var _r=document.getElementById("recBtn"); if(_r) _r.style.display=""; if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
+<script>window.__HOSTED=true; window.__BUILD="1129-0233"; var _d=document.getElementById("fromDrive"); if(_d) _d.style.display="none"; var _r=document.getElementById("recBtn"); if(_r) _r.style.display=""; if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
 </body>
 </html>
