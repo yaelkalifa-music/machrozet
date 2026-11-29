@@ -3301,7 +3301,7 @@ function render(){ try{ linkSync(false); }catch(e){ console.warn('link',e); } tr
     const r=th.querySelector('input'); r.onpointerdown=()=>{ r._b=snapState(); }; const lb=th.querySelector('.tdb'); const setDb=db=>{ t.vol=db<=-39.9?0:Math.pow(10,db/20); if(play.tg&&play.tg[t.id]&&!t.mute) play.tg[t.id].gain.value=t.vol; if(lb) lb.textContent=db<=-39.9?'−∞':(db>=0.05?'+':'')+(+db).toFixed(1); }; r.oninput=()=>setDb(+r.value); r.ondblclick=()=>{ pushHist(); r.value=0; setDb(0); scheduleSave(); }; r.onchange=()=>{ if(r._b) pushHist(r._b); r._b=null; };
     lane.appendChild(th);
     t.clips.forEach(c=>lane.appendChild(clipEl(c)));
-    if(t.fxRamp&&t.fxRamp.d>0&&t.fx&&t.fx.on){ try{ lane.appendChild(rampEl(t)); }catch(e){ console.warn('ramp',e); } }
+    if(t.fxRamp&&t.fxRamp.d>0&&t.fx&&t.fx.on&&(window.__fxPopT===t.id||(S.sel&&t.clips.some(c=>c.id===S.sel)))){ try{ lane.appendChild(rampEl(t)); }catch(e){ console.warn('ramp',e); } }
     xfZones(t).forEach(z=>{ const x=document.createElement('div'); x.className='xfz'+(z.on?' on':''); x.style.left=(HEADER+z.l*S.pps)+'px'; x.style.width=Math.max(4,(z.r-z.l)*S.pps)+'px'; x.innerHTML=(z.on?'<svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="0" y1="0" x2="100" y2="100"/><line x1="0" y1="100" x2="100" y2="0"/></svg>':'')+'<button class="xfb">'+(z.on?'✖ קרוס ✓':'✖ קרוס?')+'</button>'; const bt=x.querySelector('.xfb'); bt.addEventListener('pointerdown',e=>{ e.stopPropagation(); e.preventDefault(); const f=findClip(z.id); if(!f) return; pushHist(); f.c.xfIn=!f.c.xfIn; render(); if(S.playing) restartPlay(); toast(f.c.xfIn?'קרוספייד ✖ נוסף':'הקרוספייד הוסר'); }); lane.appendChild(x); });
     lanesEl.appendChild(lane);
   });
@@ -3746,7 +3746,7 @@ function trackFx(c,t,fx,inp,dest,from){
           return eng+`<button class="ytOpen">🎛 פתחי את Yael Tune</button>`; })()}
         <div class="fxtr k"><span>סולם</span><select class="tuKey"><option value="auto" ${auto?'selected':''}>אוטומטי${ak?' ('+KEY_HE[ak.tonic]+' '+SCNAME[ak.scale]+')':''}</option>${KEY_HE.map((n,i)=>`<option value="${i}" ${!auto&&+tu.key===i?'selected':''}>${n}</option>`).join('')}</select>
         <select class="tuSc" ${auto?'disabled':''}>${[1,2,3,4,0].map(k=>`<option value="${k}" ${!auto&&+tu.scale===k?'selected':''}>${SCNAME[k]}</option>`).join('')}</select></div></div>`; })()}`;
-    pop.querySelector('.fxx').onclick=()=>{ pop.style.display='none'; };
+    pop.querySelector('.fxx').onclick=()=>{ pop.style.display='none'; if(window.__fxPopT){ window.__fxPopT=null; render(); } };
     pop.querySelector('.frSet').onclick=()=>{ if(!hist){ pushHist(); hist=true; } if(!(t.fx&&t.fx.on)){ t.fx=Object.assign({on:true,preset:'natural'},FX_PRESETS.natural,{tune:(t.fx||{}).tune}); } t.fxRamp={s:Math.max(0,S.playhead),d:+pop.querySelector('.frD').value}; draw(); render(); restart(); toast('📈 מ־'+fmtTime(t.fxRamp.s).replace(/\.\d+$/,'')+' האפקטים נכנסים לאט ('+t.fxRamp.d+' שנ׳). לפני זה — בלי אפקטים',3500); };
     pop.querySelector('.frD').onchange=e=>{ if(t.fxRamp){ if(!hist){ pushHist(); hist=true; } t.fxRamp.d=+e.target.value; draw(); restart(); } };
     { const fo=pop.querySelector('.frOff'); if(fo) fo.onclick=()=>{ if(!hist){ pushHist(); hist=true; } delete t.fxRamp; draw(); render(); restart(); }; }
@@ -3764,8 +3764,8 @@ function trackFx(c,t,fx,inp,dest,from){
     pop.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ if(!hist){ pushHist(); hist=true; } const k=b.dataset.p; if(k==='off') t.fx=Object.assign({},fx,{on:false}); else t.fx=Object.assign({on:true,preset:k},FX_PRESETS[k],{tune:fx.tune}); delete t.fx.label; draw(); render(); restart(); });
     pop.querySelectorAll('input[data-k]').forEach(r=>{ r.oninput=()=>{ if(!hist){ pushHist(); hist=true; } const base=t.fx&&t.fx.on!==false?t.fx:Object.assign({preset:'natural'},FX_PRESETS.natural,{tune:fx.tune}); t.fx=Object.assign({},base,{on:true,preset:'custom'}); delete t.fx.label; t.fx[r.dataset.k]=parseFloat(r.value); const k=r.dataset.k, v=t.fx[k]; r.nextElementSibling.textContent=k==='low'?Math.round(v)+'Hz':Math.round(v*100)+'%'; pop.querySelectorAll('[data-p]').forEach(b=>b.classList.remove('on')); pop.querySelector('.fxdim')&&pop.querySelector('.fxdim').classList.remove('fxdim'); restart(); }; r.onchange=()=>render(); });
   }
-  window.openTrackFx=(t,anchor)=>{ cur=t; hist=false; draw(); pop.style.display='block'; const r=anchor.getBoundingClientRect(); const w=Math.min(330,innerWidth-12); pop.style.width=w+'px'; let left=r.right+6; if(left+w>innerWidth-6) left=Math.max(6,innerWidth-w-6); pop.style.left=left+'px'; const top=Math.max(6,Math.min(r.top-10,innerHeight-pop.offsetHeight-6)); pop.style.top=top+'px'; };
-  document.addEventListener('pointerdown',e=>{ if(pop.style.display==='block'&&!e.target.closest('#fxPop,.fxb')) pop.style.display='none'; },true);
+  window.openTrackFx=(t,anchor)=>{ cur=t; hist=false; draw(); pop.style.display='block'; if(window.__fxPopT!==t.id){ window.__fxPopT=t.id; if(t.fxRamp) setTimeout(render,0); } const r=anchor.getBoundingClientRect(); const w=Math.min(330,innerWidth-12); pop.style.width=w+'px'; let left=r.right+6; if(left+w>innerWidth-6) left=Math.max(6,innerWidth-w-6); pop.style.left=left+'px'; const top=Math.max(6,Math.min(r.top-10,innerHeight-pop.offsetHeight-6)); pop.style.top=top+'px'; };
+  document.addEventListener('pointerdown',e=>{ if(pop.style.display==='block'&&!e.target.closest('#fxPop,.fxb,.rpH')){ pop.style.display='none'; if(window.__fxPopT){ window.__fxPopT=null; setTimeout(render,0); } } },true);
 })();
 function fxRampAuto(P,v,t,from,base){ const r=t&&t.fxRamp; if(!r||!(r.d>0)) return; const at=x=>base+(x-from), wv=x=>clamp((x-r.s)/r.d,0,1); P.setValueAtTime(v*wv(from),base); if(from<r.s+r.d){ if(from<r.s) P.setValueAtTime(0,at(r.s)); P.linearRampToValueAtTime(v,at(r.s+r.d)); } }
 function schedule(c,dest,from,base,only,skip){
@@ -6480,6 +6480,6 @@ window.__app={S,bufs,importFiles,findClip,analyze,doExport,projEnd,schedule,save
 render();
 loadProject();
 </script>
-<script>window.__HOSTED=true; window.__BUILD="1129-0146"; var _d=document.getElementById("fromDrive"); if(_d) _d.style.display="none"; var _r=document.getElementById("recBtn"); if(_r) _r.style.display=""; if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
+<script>window.__HOSTED=true; window.__BUILD="1129-0228"; var _d=document.getElementById("fromDrive"); if(_d) _d.style.display="none"; var _r=document.getElementById("recBtn"); if(_r) _r.style.display=""; if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
 </body>
 </html>
