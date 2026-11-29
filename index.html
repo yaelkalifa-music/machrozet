@@ -3457,7 +3457,7 @@ $('cDel').onclick=()=>{ const f=findClip(S.sel); if(!f) return; pushHist(); f.t.
 $('cStraight').onclick=()=>{ if(S.sel) openStraighten(S.sel); };
 $('cTrans').onclick=()=>{ if(S.sel) openTransition(S.sel); };
 $('cDup').onclick=()=>{ const f=findClip(S.sel); if(!f) return; pushHist(); const n=Object.assign({},f.c,{id:nid()}); n.start=snapStart(n,f.c.start+f.c.dur); f.t.clips.push(n); S.sel=n.id; render(); };
-$('cSplit').onclick=()=>{ const f=findClip(S.sel); if(!f) return; const c=f.c, t=S.playhead; if(t<=c.start+0.02||t>=c.start+c.dur-0.02){ toast('הזיזי את הסמן (הקו הזהוב) לתוך הקטע'); return; } pushHist(); const cut=t-c.start; const n=Object.assign({},c,{id:nid(),start:t,offset:c.offset+cut,dur:c.dur-cut,fi:0,fo:Math.min(c.fo,c.dur-cut)}); c.dur=cut; c.fo=0; c.fi=Math.min(c.fi,cut); f.t.clips.push(n); S.sel=n.id; render(); toast('נחתך ✂'); };
+$('cSplit').onclick=()=>{ const f=findClip(S.sel); if(!f) return; const c=f.c, t=S.playhead; if(t<=c.start+0.02||t>=c.start+c.dur-0.02){ toast('הזיזי את הסמן (הקו הזהוב) לתוך הקטע'); return; } pushHist(); const cut=t-c.start; const n=Object.assign({},c,{id:nid(),start:t,offset:c.offset+cut,dur:c.dur-cut,fi:0,fo:Math.min(c.fo,c.dur-cut)}); delete n.tie; delete n.ta; delete n.to; c.dur=cut; c.fo=0; c.fi=Math.min(c.fi,cut); f.t.clips.push(n); S.sel=n.id; render(); toast('נחתך ✂'); };
 $('cFromHere').onclick=()=>{ const f=findClip(S.sel); if(!f) return; seek(f.c.start); };
 $('cConnect').onclick=async()=>{ if($('cSweep').checked){ await ensureSfx(); await ensureMySfx(); } const f=findClip(S.sel); if(!f) return; const prev=lastSongBefore(f.c); if(!prev){ toast('אין שיר קודם'); return; } pushHist(); if(prev.ti===f.ti) placeTrackFor(f.c,prev); connectClip(f.c,prev,parseInt($('cOverlap').value),$('cSweep').checked); render(); seek(Math.max(0,f.c.start+anchorPhase(f.c,BPB())-barSec(f.c.start)*2)); tempoWarn(f.c,prev.c,'חובר בקצב 🔗'); };
 function tempoWarn(c,p,ok){ const a=bufs[c.buf].bpm,b=bufs[p.buf].bpm; if(a&&b&&Math.abs(a/b-1)>0.006) toast('חובר על ה"אחת" ✓ אבל הקצב שונה ('+fmtBpm(a)+' מול '+fmtBpm(b)+'). התאמת קצב תגיע בשלב הבא',4500); else toast(ok); }
@@ -4903,7 +4903,7 @@ let lyrSelId=null; const LYS=new Set(); let LYMULTI=false, LYR_CLIP=null;
 function lyrSelSet(ids){ LYS.clear(); ids.forEach(i=>LYS.add(i)); lyrSelId=ids.length?ids[ids.length-1]:null; if(ids.length&&S.sel){ try{ select(null); }catch(_){} } lyrBar(); }
 function lyrSelLines(){ return S.lyr?S.lyr.lines.filter(l=>LYS.has(l.id)):[]; }
 function lyrSort(){ S.lyr.lines.sort((a,b)=>a.t-b.t); }
-function lyrFollowClip(){ const L=S.lyr; if(!L||!L.clip) return; const f=findClip(L.clip); if(!f) return; if(L.at==null){ L.at=f.c.start; return; } const d=f.c.start-L.at; if(Math.abs(d)>1e-6){ L.lines.forEach(l=>l.t+=d); L.at=f.c.start; } }
+function lyrFollowClip(){ const L=S.lyr; if(L&&L.clip){ L.clip=null; L.at=null; } return; const f=findClip(L.clip); if(!f) return; if(L.at==null){ L.at=f.c.start; return; } const d=f.c.start-L.at; if(Math.abs(d)>1e-6){ L.lines.forEach(l=>l.t+=d); L.at=f.c.start; } }
 function lyrLane(){ const L=S.lyr; const lane=document.createElement('div'); lane.className='lane lyrlane';
   [...LYS].forEach(id=>{ if(!L.lines.some(l=>l.id===id)) LYS.delete(id); });
   const th=document.createElement('div'); th.className='thead'; th.style.borderLeft='4px solid #ffd84d';
@@ -5130,7 +5130,7 @@ function lyrFitLines(rows,segs){ if(!segs.length) return [];
   for(let k=0;k<out.length;k++){ const nx=out[k+1]; let e=Math.max(out[k].e,out[k].t+0.7); if(nx) e=Math.min(e+0.25,nx.t-0.02); out[k].d=Math.max(0.4,e-out[k].t); delete out[k].e; }
   return out; }
 // lyrics rows -> voice phrases, by matching row length to phrase length (no recognition needed)
-function lyrFitBySegs(rows,segs){ let sg=segs.map(s=>({t:s.t,e:s.e})); const R=rows.length; if(!R||!sg.length) return [];
+function lyrFitBySegs(rows,segs){ let sg=[]; segs.forEach(s=>{ const n=Math.max(1,Math.ceil((s.e-s.t)/5)); const w=(s.e-s.t)/n; for(let i=0;i<n;i++) sg.push({t:s.t+i*w,e:s.t+(i+1)*w-(i<n-1?0.02:0)}); }); const R=rows.length; if(!R||!sg.length) return [];
   while(sg.length<R){ let bi=0; sg.forEach((s,i)=>{ if(s.e-s.t>sg[bi].e-sg[bi].t) bi=i; }); const s=sg[bi], m=(s.t+s.e)/2; sg.splice(bi,1,{t:s.t,e:m-0.05},{t:m+0.05,e:s.e}); }
   const S=sg.length, cd=[0]; sg.forEach(s=>cd.push(cd[cd.length-1]+(s.e-s.t))); const TD=cd[S]; const lens=rows.map(r=>Math.max(2,r.replace(/\s+/g,'').length)); const TL=lens.reduce((a,b)=>a+b,0);
   const INF=1e18, D=Array.from({length:R+1},()=>new Float64Array(S+1).fill(INF)), B=Array.from({length:R+1},()=>new Int32Array(S+1)); D[0][0]=0;
@@ -5182,6 +5182,7 @@ async function lyrAuto(tid,rows,pr,only){ const t=S.tracks.find(x=>x.id===tid); 
   heard=heard.map(h=>({t:h.t+from,e:h.e+from,text:h.text}));
   if(only&&only.gaps&&S.lyr&&S.lyr.lines.length){ const ex=S.lyr.lines; heard=heard.filter(h=>{ const len=h.e-h.t; let ov=0; ex.forEach(l=>{ ov+=Math.max(0,Math.min(h.e,l.t+l.d)-Math.max(h.t,l.t)); }); return ov<len*0.4; }); if(!heard.length) throw new Error('לא מצאתי מקום בלי מילים — אפשר לבחור 📍 חתיכה מ־ עד'); }
   let lines; if(rows.length) lines=lyrFitBySegs(rows,heard); else lines=heard.filter(h=>h.text&&h.text.replace(/[\s.,…]/g,'').length).map(h=>({id:nid(),t:h.t,d:Math.max(0.5,h.e-h.t+0.2),text:h.text}));
+  lines.forEach(l=>{ const mx=Math.max(2.2,String(l.text).replace(/\s+/g,'').length*0.32+1.6); if(l.d>mx) l.d=mx; });
   if(!lines.length) throw new Error('לא הצלחתי לזהות מילים — אפשר להדביק את הטקסט ואני אשבץ אותו');
   pushHist(); const vc=cl.find(c=>bufs[c.buf].kind==='vocal')||cl[0];
   if(only&&only.gaps&&S.lyr&&S.lyr.lines.length){ S.lyr.lines=S.lyr.lines.concat(lines).sort((a,b)=>a.t-b.t); } else if(only&&S.lyr&&S.lyr.lines.length){ const keep=S.lyr.lines.filter(l=>l.t+l.d<=from+0.05||l.t>=to-0.05); S.lyr.lines=keep.concat(lines).sort((a,b)=>a.t-b.t); } else S.lyr=Object.assign(lyrDef(),S.lyr||{},{lines,clip:vc.id,at:vc.start}); { const ll=S.lyr.lines; for(let i=0;i<ll.length-1;i++) if(ll[i].t+ll[i].d>ll[i+1].t-0.02) ll[i].d=Math.max(0.3,ll[i+1].t-0.02-ll[i].t); } LYS.clear(); lyrSelId=null; lyrBar(); }
@@ -5299,7 +5300,7 @@ function capBlockEvents(el){ const id=el.dataset.id; let st=null;
   el.addEventListener('pointermove',e=>{ if(!st||!st.sel) return; const dx=(e.clientX-st.x)/CAP.pps; if(Math.abs(e.clientX-st.x)>4) st.moved=true; if(!st.moved) return; const l=S.lyr.lines.find(x=>x.id===id); if(!l) return; const pad=($('cpTl').clientWidth||360)/2;
     if(st.mode==='m') l.t=Math.max(0,st.t+dx); else if(st.mode==='r') l.d=Math.max(0.2,st.d+dx); else { const nt=Math.max(0,Math.min(st.t+st.d-0.2,st.t+dx)); l.d=st.t+st.d-nt; l.t=nt; }
     el.style.left=(pad+l.t*CAP.pps)+'px'; el.style.width=Math.max(16,l.d*CAP.pps)+'px'; S.playhead=st.mode==='r'?l.t+l.d:l.t; capSync(true); });
-  const up=e=>{ if(!st) return; const s=st; st=null; if(s.sel&&s.moved){ pushHist(s.before); lyrSort(); capBuild(); return; } if(Math.hypot(e.clientX-s.x,e.clientY-s.y)<10){ if(s.sel){ capEditPanel(); } else { CAP.sel=id; const l=S.lyr.lines.find(x=>x.id===id); if(l&&!S.playing){ S.playhead=l.t; } capBuild(); } } };
+  const up=e=>{ if(!st) return; const s=st; st=null; if(s.sel&&s.moved){ pushHist(s.before); lyrSort(); capBuild(); return; } if(Math.hypot(e.clientX-s.x,e.clientY-s.y)<10){ if(s.sel){ capEditPanel(); } else { CAP.sel=id; capBuild(); } } };
   el.addEventListener('pointerup',up); el.addEventListener('pointercancel',()=>{ st=null; }); }
 function capCur(){ return CAP&&CAP.sel?S.lyr.lines.find(l=>l.id===CAP.sel):null; }
 function capTools(){ const tb=$('cpTools'); if(!tb) return; const l=capCur();
@@ -5989,7 +5990,7 @@ function updRangeBar(){ $('rgLoop').classList.toggle('on',!!S.loop); $('rgAct').
 $('rgL').onclick=()=>{ const l=snapTime(S.playhead); const r=S.range&&S.range.r>l?S.range.r:l+barSec(l)*4; setRange(l,r); toast('התחלה: תיבה '+(Math.floor(timeToBeat(l)/BPB())+1)); };
 $('rgR').onclick=()=>{ const r=snapTime(S.playhead); const l=S.range&&S.range.l<r?S.range.l:Math.max(0,r-barSec(r)*4); setRange(l,r); toast('סוף: תיבה '+(Math.floor(timeToBeat(r)/BPB())+1)); };
 $('rgLoop').onclick=()=>{ S.loop=!S.loop; updRangeBar(); toast(S.loop?(S.range?'לופ על הקטע המסומן':'לופ יפעל אחרי שמסמנים קטע'):'לופ כבוי'); };
-function splitClipAt(t,c,time){ if(time<=c.start+0.01||time>=c.start+c.dur-0.01) return null; const cut=time-c.start; const n=Object.assign({},c,{id:nid(),start:time,offset:c.offset+cut*((bufs[c.buf].src?1:1)),dur:c.dur-cut,fi:0,fo:Math.min(c.fo,c.dur-cut)}); c.dur=cut; c.fo=0; c.fi=Math.min(c.fi,cut); t.clips.push(n); return n; }
+function splitClipAt(t,c,time){ if(time<=c.start+0.01||time>=c.start+c.dur-0.01) return null; const cut=time-c.start; const n=Object.assign({},c,{id:nid(),start:time,offset:c.offset+cut*((bufs[c.buf].src?1:1)),dur:c.dur-cut,fi:0,fo:Math.min(c.fo,c.dur-cut)}); delete n.tie; delete n.ta; delete n.to; c.dur=cut; c.fo=0; c.fi=Math.min(c.fi,cut); t.clips.push(n); return n; }
 function rangeTracks(scope){ if(scope==='target'){ const tt=targetTrack()||(S.sel&&findClip(S.sel)&&findClip(S.sel).t); return tt?[tt]:[]; } return S.tracks; }
 function deleteRange(scope){ const {l,r}=S.range; rangeTracks(scope).forEach(t=>{ t.clips.slice().forEach(c=>{ splitClipAt(t,c,l); }); t.clips.slice().forEach(c=>{ splitClipAt(t,c,r); }); t.clips=t.clips.filter(c=>!(c.start>=l-0.005&&c.start+c.dur<=r+0.005)); }); }
 let clipboard=null;
@@ -6702,6 +6703,6 @@ window.__app={S,bufs,importFiles,findClip,analyze,doExport,projEnd,schedule,save
 render();
 loadProject();
 </script>
-<script>window.__HOSTED=true; window.__BUILD="1129-1436"; var _d=document.getElementById("fromDrive"); if(_d) _d.style.display="none"; var _r=document.getElementById("recBtn"); if(_r) _r.style.display=""; if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
+<script>window.__HOSTED=true; window.__BUILD="1129-1442"; var _d=document.getElementById("fromDrive"); if(_d) _d.style.display="none"; var _r=document.getElementById("recBtn"); if(_r) _r.style.display=""; if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
 </body>
 </html>
