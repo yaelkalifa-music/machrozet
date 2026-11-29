@@ -5124,23 +5124,32 @@ function lyrFitBySegs(rows,segs){ let sg=segs.map(s=>({t:s.t,e:s.e})); const R=r
 function lyrClipRange(){ const f=S.sel&&findClip(S.sel); if(!f) return null; const c=f.c; const b=bufs[c.buf]; let tid=f.t?f.t.id:null; if(!tid){ const tr=S.tracks.find(t=>t.clips.includes(c)); tid=tr&&tr.id; }
   if(b&&baseOf(b)&&baseOf(b).vtype){ let best=null; S.tracks.forEach(t=>t.clips.forEach(x=>{ const xb=bufs[x.buf]; if(!xb||(baseOf(xb)&&baseOf(xb).vtype)||xb.kind==='song') return; if(x.start<c.start+c.dur&&x.start+x.dur>c.start){ if(!best||xb.kind==='vocal') best={t,x}; } })); if(best) tid=best.t.id; }
   return {from:c.start,to:c.start+c.dur,tid}; }
+function lyrParseT(v){ v=String(v||'').trim().replace(',','.'); if(!v) return null; const p=v.split(':').map(Number); if(p.some(isNaN)) return null; return p.length>1?p[0]*60+p[1]:p[0]; }
 function lyrAutoSheet(){ const R=lyrClipRange(); const vt=(R&&S.tracks.find(t=>t.id===R.tid))||S.tracks.find(t=>t.clips.some(c=>bufs[c.buf]&&bufs[c.buf].kind==='vocal'))||S.tracks.find(t=>t.clips.some(c=>bufs[c.buf]&&baseOf(bufs[c.buf])&&baseOf(bufs[c.buf]).vtype))||S.tracks[0];
   if(!vt){ toast('אין עדיין שירה או דיבור בפרויקט'); return; }
   openSheet(`<h3>✨ כתיבת מילים אוטומטית</h3><p class="hint">אני מקשיבה לערוץ ומוצאת בדיוק איפה שרים או מדברים.<br>📋 <b>עם הטקסט שלך</b> — מהיר ומדויק: כל שורה נכנסת בזמן שלה.<br>🤖 <b>בלי טקסט</b> — אני כותבת לבד ממה שאני שומעת. הכי טוב לדיבור; בשירה ייתכנו טעויות שאפשר לתקן. בפעם הראשונה יורד מנוע זיהוי (~160MB, פעם אחת).</p>
   <h4 style="margin:8px 0 4px">🎙 לאיזה ערוץ להקשיב?</h4><div class="row" style="flex-wrap:wrap;gap:6px">${S.tracks.map(t=>`<label class="hint" style="font-size:15px"><input type="radio" name="lyT" value="${t.id}" ${t===vt?'checked':''}> ${esc(t.name)}</label>`).join('')}</div>
   <h4 style="margin:10px 0 4px">📋 יש לך את הטקסט? (לא חובה)</h4><textarea id="lyTx" dir="auto" placeholder="מדביקים כאן את מילות השיר, כל שורה בשורה נפרדת — ואני אשבץ כל שורה בדיוק כשהיא נשמעת. אם משאירים ריק — אני כותבת לבד ממה שאני שומעת." style="width:100%;min-height:22vh;font-size:17px;border-radius:10px;padding:8px"></textarea>
-  ${R?`<h4 style="margin:10px 0 4px">✂ איזה חלק?</h4><div class="row" style="flex-wrap:wrap;gap:6px"><label class="hint" style="font-size:15px"><input type="radio" name="lyR" value="clip" checked> רק הקטע שבחרתי (${fmtTime(R.from).replace(/\.\d+$/,'')}–${fmtTime(R.to).replace(/\.\d+$/,'')}) — שאר המילים נשארות</label><label class="hint" style="font-size:15px"><input type="radio" name="lyR" value="all"> כל הערוץ</label></div>`:''}
-  ${S.lyr&&S.lyr.lines.length?'<p class="hint">'+(R?'⚠ בקטע שבחרתי השורות יוחלפו; מחוץ לו — נשארות.':'⚠ השורות הקיימות יוחלפו (אפשר לבטל עם ↶).')+'</p>':''}
+  <h4 style="margin:10px 0 4px">✂ איזה חלק?</h4><div id="lyRw" style="display:flex;flex-direction:column;gap:4px">
+  ${(S.lyr&&S.lyr.lines.length)?'<label class="hint" style="font-size:15px"><input type="radio" name="lyR" value="gaps" '+(R?'':'checked')+'> ➕ להוסיף רק איפה שעוד אין מילים — מה שכבר כתוב נשאר</label>':''}
+  ${R?`<label class="hint" style="font-size:15px"><input type="radio" name="lyR" value="clip" checked> רק הקטע שבחרתי (${fmtTime(R.from).replace(/\.\d+$/,'')}–${fmtTime(R.to).replace(/\.\d+$/,'')}) — שאר המילים נשארות</label>`:''}
+  <label class="hint" style="font-size:15px"><input type="radio" name="lyR" value="range"> 📍 חתיכה שאני בוחרת (מ־ עד) — שאר המילים נשארות</label>
+  <div id="lyRg" class="row" style="display:none;flex-wrap:wrap;gap:6px;align-items:center;padding-inline-start:22px"><span class="hint">מ־</span><input id="lyF" type="text" inputmode="decimal" style="width:70px" value="${fmtTime(S.playhead).replace(/\.\d+$/,'')}"><button id="lyFh">📍 מהסמן</button><span class="hint">עד</span><input id="lyT2" type="text" inputmode="decimal" style="width:70px" value="${fmtTime(Math.max(S.playhead+1,projEnd())).replace(/\.\d+$/,'')}"><button id="lyTh">📍 עד הסמן</button></div>
+  <label class="hint" style="font-size:15px"><input type="radio" name="lyR" value="all" ${(R||(S.lyr&&S.lyr.lines.length))?'':'checked'}> כל הערוץ${(S.lyr&&S.lyr.lines.length)?' — ⚠ מחליף את כל המילים שכבר יש':''}</label></div>
+  <p class="hint">טיפ: מזיזים את הסמן למקום בשיר ולוחצים 📍.</p>
   <div class="row" style="margin-top:8px"><button class="pri" id="lyGo">✨ קדימה</button><button id="lyNo">ביטול</button></div><p id="lyPr" class="hint"></p>`,()=>{
     $('lyNo').onclick=closeSheet;
+    const syncR=()=>{ const v=(document.querySelector('input[name=lyR]:checked')||{}).value; $('lyRg').style.display=v==='range'?'flex':'none'; }; document.querySelectorAll('input[name=lyR]').forEach(r=>r.onchange=syncR); syncR();
+    $('lyFh').onclick=()=>{ $('lyF').value=fmtTime(S.playhead).replace(/\.\d+$/,''); }; $('lyTh').onclick=()=>{ $('lyT2').value=fmtTime(S.playhead).replace(/\.\d+$/,''); };
     $('lyGo').onclick=async()=>{ const tid=(document.querySelector('input[name=lyT]:checked')||{}).value; const rows=$('lyTx').value.split('\n').map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean); $('lyGo').disabled=true;
       const pr=t=>{ const p=$('lyPr'); if(p) p.textContent=t; jobPill('📝 '+t); };
-      const only=R&&((document.querySelector('input[name=lyR]:checked')||{}).value==='clip')?{from:R.from,to:R.to}:null;
+      const mode=(document.querySelector('input[name=lyR]:checked')||{}).value||'all'; let only=null;
+      if(mode==='clip'&&R) only={from:R.from,to:R.to}; else if(mode==='gaps') only={gaps:true}; else if(mode==='range'){ const a=lyrParseT($('lyF').value), b=lyrParseT($('lyT2').value); if(a==null||b==null||b-a<0.3){ $('lyPr').textContent='❌ צריך לכתוב מ־ ועד (למשל 1:05)'; $('lyGo').disabled=false; return; } only={from:a,to:b}; }
       try{ await lyrAuto(tid,rows,pr,only); jobPill(null); closeSheet(); render(); toast('✓ המילים מוכנות — לחיצה על שורה לתיקון, 🎨 לעיצוב',5000); }
       catch(e){ console.error(e); jobPill(null); const p=$('lyPr'); if(p) p.textContent='❌ '+(e&&e.message||e); const b=$('lyGo'); if(b) b.disabled=false; } };
   }); }
 async function lyrAuto(tid,rows,pr,only){ const t=S.tracks.find(x=>x.id===tid); if(!t) throw new Error('לא נבחר ערוץ');
-  const cl=t.clips.filter(c=>bufs[c.buf]); if(!cl.length) throw new Error('הערוץ ריק'); let from=Math.min(...cl.map(c=>c.start)), to=Math.max(...cl.map(c=>c.start+c.dur)); if(only){ from=Math.max(from,only.from); to=Math.min(to,only.to); if(to-from<0.3) throw new Error('בקטע הזה אין שירה בערוץ שנבחר'); }
+  const cl=t.clips.filter(c=>bufs[c.buf]); if(!cl.length) throw new Error('הערוץ ריק'); let from=Math.min(...cl.map(c=>c.start)), to=Math.max(...cl.map(c=>c.start+c.dur)); if(only&&!only.gaps){ from=Math.max(from,only.from); to=Math.min(to,only.to); if(to-from<0.3) throw new Error('בקטע הזה אין שירה בערוץ שנבחר'); }
   pr('מקשיבה לערוץ…'); const sr=16000; const oc=new OfflineAudioContext(1,Math.ceil((to-from+0.2)*sr),sr); await prepTune(new Set([tid])); schedule(oc,oc.destination,from,0,new Set([tid])); const out=await oc.startRendering(); const x=out.getChannelData(0);
   const segs=lyrSegments(x,sr); if(!segs.length) throw new Error('לא שמעתי קול בערוץ הזה');
   let heard=segs.map(s=>({t:s.t,e:s.e,text:''}));
@@ -5155,10 +5164,11 @@ async function lyrAuto(tid,rows,pr,only){ const t=S.tracks.find(x=>x.id===tid); 
       g.forEach((i,k)=>{ acc+=durs[k]; const upto=k===g.length-1?ws.length:Math.round(ws.length*acc/tot); heard[i].text=ws.slice(wi,upto).join(' '); wi=upto; }); } }
   if(ASR&&ASR.w){ try{ ASR.w.terminate(); }catch(_){} ASR=null; } // free the phone's memory for the video
   heard=heard.map(h=>({t:h.t+from,e:h.e+from,text:h.text}));
+  if(only&&only.gaps&&S.lyr&&S.lyr.lines.length){ const ex=S.lyr.lines; heard=heard.filter(h=>{ const len=h.e-h.t; let ov=0; ex.forEach(l=>{ ov+=Math.max(0,Math.min(h.e,l.t+l.d)-Math.max(h.t,l.t)); }); return ov<len*0.4; }); if(!heard.length) throw new Error('לא מצאתי מקום בלי מילים — אפשר לבחור 📍 חתיכה מ־ עד'); }
   let lines; if(rows.length) lines=lyrFitBySegs(rows,heard); else lines=heard.filter(h=>h.text&&h.text.replace(/[\s.,…]/g,'').length).map(h=>({id:nid(),t:h.t,d:Math.max(0.5,h.e-h.t+0.2),text:h.text}));
   if(!lines.length) throw new Error('לא הצלחתי לזהות מילים — אפשר להדביק את הטקסט ואני אשבץ אותו');
   pushHist(); const vc=cl.find(c=>bufs[c.buf].kind==='vocal')||cl[0];
-  if(only&&S.lyr&&S.lyr.lines.length){ const keep=S.lyr.lines.filter(l=>l.t+l.d<=from+0.05||l.t>=to-0.05); S.lyr.lines=keep.concat(lines).sort((a,b)=>a.t-b.t); } else S.lyr=Object.assign(lyrDef(),S.lyr||{},{lines,clip:vc.id,at:vc.start}); LYS.clear(); lyrSelId=null; lyrBar(); }
+  if(only&&only.gaps&&S.lyr&&S.lyr.lines.length){ S.lyr.lines=S.lyr.lines.concat(lines).sort((a,b)=>a.t-b.t); } else if(only&&S.lyr&&S.lyr.lines.length){ const keep=S.lyr.lines.filter(l=>l.t+l.d<=from+0.05||l.t>=to-0.05); S.lyr.lines=keep.concat(lines).sort((a,b)=>a.t-b.t); } else S.lyr=Object.assign(lyrDef(),S.lyr||{},{lines,clip:vc.id,at:vc.start}); { const ll=S.lyr.lines; for(let i=0;i<ll.length-1;i++) if(ll[i].t+ll[i].d>ll[i+1].t-0.02) ll[i].d=Math.max(0.3,ll[i+1].t-0.02-ll[i].t); } LYS.clear(); lyrSelId=null; lyrBar(); }
 
 /* ===== move / resize the lyrics with fingers on the video ===== */
 function lyrGest(cv){ if(!cv||cv._lyrG) return; cv._lyrG=1; cv.style.touchAction='none';
@@ -6500,6 +6510,6 @@ window.__app={S,bufs,importFiles,findClip,analyze,doExport,projEnd,schedule,save
 render();
 loadProject();
 </script>
-<script>window.__HOSTED=true; window.__BUILD="1129-1309"; var _d=document.getElementById("fromDrive"); if(_d) _d.style.display="none"; var _r=document.getElementById("recBtn"); if(_r) _r.style.display=""; if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
+<script>window.__HOSTED=true; window.__BUILD="1129-1323"; var _d=document.getElementById("fromDrive"); if(_d) _d.style.display="none"; var _r=document.getElementById("recBtn"); if(_r) _r.style.display=""; if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
 </body>
 </html>
