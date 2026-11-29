@@ -3303,7 +3303,7 @@ function render(){ try{ linkSync(false); }catch(e){ console.warn('link',e); } tr
     const r=th.querySelector('input'); r.onpointerdown=()=>{ r._b=snapState(); }; const lb=th.querySelector('.tdb'); const setDb=db=>{ t.vol=db<=-39.9?0:Math.pow(10,db/20); if(play.tg&&play.tg[t.id]&&!t.mute) play.tg[t.id].gain.value=t.vol; if(lb) lb.textContent=db<=-39.9?'−∞':(db>=0.05?'+':'')+(+db).toFixed(1); }; r.oninput=()=>setDb(+r.value); r.ondblclick=()=>{ pushHist(); r.value=0; setDb(0); scheduleSave(); }; r.onchange=()=>{ if(r._b) pushHist(r._b); r._b=null; };
     lane.appendChild(th);
     t.clips.forEach(c=>lane.appendChild(clipEl(c)));
-    if(window.__rampEdit===t.id||(fxPts(t)&&t.fx&&t.fx.on&&window.__fxPopT===t.id)){ try{ lane.appendChild(rampEl(t)); }catch(e){ console.warn('ramp',e); } }
+    { const re=window.__rampEdit||''; const k=re===t.id+':vol'?'vol':re===t.id+':fx'?'fx':(fxPts(t)&&t.fx&&t.fx.on&&window.__fxPopT===t.id)?'fx':null; if(k){ try{ lane.appendChild(rampEl(t,k)); }catch(e){ console.warn('ramp',e); } } }
     xfZones(t).forEach(z=>{ const x=document.createElement('div'); x.className='xfz'+(z.on?' on':''); x.style.left=(HEADER+z.l*S.pps)+'px'; x.style.width=Math.max(4,(z.r-z.l)*S.pps)+'px'; x.innerHTML=(z.on?'<svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="0" y1="0" x2="100" y2="100"/><line x1="0" y1="100" x2="100" y2="0"/></svg>':'')+'<button class="xfb">'+(z.on?'✖ קרוס ✓':'✖ קרוס?')+'</button>'; const bt=x.querySelector('.xfb'); bt.addEventListener('pointerdown',e=>{ e.stopPropagation(); e.preventDefault(); const f=findClip(z.id); if(!f) return; pushHist(); f.c.xfIn=!f.c.xfIn; render(); if(S.playing) restartPlay(); toast(f.c.xfIn?'קרוספייד ✖ נוסף':'הקרוספייד הוסר'); }); lane.appendChild(x); });
     lanesEl.appendChild(lane);
   });
@@ -3316,22 +3316,23 @@ function esc(s){ return String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;',
 /* 📈 effects amount along the song: points the user draws on the track (0 = no effects, 100% = full) */
 function fxPts(t){ if(!t) return null; if(!t.fxAuto&&t.fxRamp&&t.fxRamp.d>0){ const r=t.fxRamp; t.fxAuto=[{t:Math.max(0,r.s-0.01),v:0},{t:r.s+r.d,v:1}]; if(r.s>0.02) t.fxAuto.unshift({t:0,v:0}); delete t.fxRamp; } return (t.fxAuto&&t.fxAuto.length)?t.fxAuto:null; }
 function fxAt(P,x){ if(x<=P[0].t) return P[0].v; for(let i=1;i<P.length;i++){ if(x<=P[i].t){ const a=P[i-1], b=P[i]; return a.v+(b.v-a.v)*((x-a.t)/Math.max(1e-6,b.t-a.t)); } } return P[P.length-1].v; }
-function fxAutoParam(Pm,mult,t,from,base,inv){ const P=fxPts(t); if(!P) return false; const f=v=>(inv?1-v:v)*mult; Pm.setValueAtTime(f(fxAt(P,from)),base); P.forEach(p=>{ if(p.t>from) Pm.linearRampToValueAtTime(f(p.v),base+(p.t-from)); }); return true; }
-function rampEdit(t){ const pop=$('fxPop'); if(pop) pop.style.display='none'; window.__fxPopT=null; window.__rampEdit=t.id;
-  if(!fxPts(t)){ pushHist(); t.fxAuto=[{t:0,v:1}]; } if(!(t.fx&&t.fx.on)){ t.fx=Object.assign({on:true,preset:'natural'},FX_PRESETS.natural,{tune:(t.fx||{}).tune}); }
+function autoPts(t,kind){ return kind==='vol'?((t&&t.volAuto&&t.volAuto.length)?t.volAuto:null):fxPts(t); }
+function fxAutoParam(Pm,mult,t,from,base,inv,kind){ const P=autoPts(t,kind||'fx'); if(!P) return false; const f=v=>(inv?1-v:v)*mult; Pm.setValueAtTime(f(fxAt(P,from)),base); P.forEach(p=>{ if(p.t>from) Pm.linearRampToValueAtTime(f(p.v),base+(p.t-from)); }); return true; }
+function rampEdit(t,kind){ kind=kind||'fx'; const VOL=kind==='vol'; const pop=$('fxPop'); if(pop) pop.style.display='none'; window.__fxPopT=null; window.__rampEdit=t.id+':'+kind;
+  if(VOL){ if(!t.volAuto){ pushHist(); t.volAuto=[{t:0,v:1}]; } } else { if(!fxPts(t)){ pushHist(); t.fxAuto=[{t:0,v:1}]; } } if(!VOL&&!(t.fx&&t.fx.on)){ t.fx=Object.assign({on:true,preset:'natural'},FX_PRESETS.natural,{tune:(t.fx||{}).tune}); }
   let bar=$('rampBar'); if(!bar){ bar=document.createElement('div'); bar.id='rampBar'; bar.style.cssText='position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:80;background:#2b2412;border:2px solid #f2b84b;color:#fff;border-radius:16px;padding:8px 10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;box-shadow:0 6px 20px #000a;width:min(94vw,440px)'; document.body.appendChild(bar); }
-  bar.innerHTML='<div style="width:100%;font-size:13px;text-align:center">📈 <b>כמה אפקטים לאורך השיר</b> — למעלה 100%, למטה בלי.<br>נגיעה על הערוץ = נקודה חדשה · גוררים נקודה · נגיעה כפולה בנקודה = מחיקה</div><button id="rampClr">🗑 לנקות</button><button id="rampDone" class="pri">✓ סיום</button>'; bar.hidden=false;
-  $('rampDone').onclick=()=>{ window.__rampEdit=null; bar.hidden=true; render(); if(S.playing) restartPlay(); };
-  $('rampClr').onclick=()=>{ pushHist(); t.fxAuto=[{t:0,v:1}]; render(); if(S.playing) restartPlay(); toast('האפקטים מלאים לאורך כל השיר'); };
+  bar.style.borderColor=VOL?'#6fd3ff':'#f2b84b'; bar.innerHTML='<div style="width:100%;font-size:13px;text-align:center">'+(VOL?'🔊 <b>ווליום לאורך השיר</b> — למעלה חזק, למטה שקט.<br>':'📈 <b>כמה אפקטים לאורך השיר</b> — למעלה 100%, למטה בלי.<br>')+'נגיעה על הערוץ = נקודה חדשה · גוררים נקודה · נגיעה כפולה בנקודה = מחיקה</div><button id="rampClr">🗑 לנקות</button><button id="rampDone" class="pri">✓ סיום</button>'; bar.hidden=false;
+  $('rampDone').onclick=()=>{ window.__rampEdit=null; bar.hidden=true; if(VOL&&t.volAuto&&t.volAuto.length===1&&t.volAuto[0].v>0.99) delete t.volAuto; render(); if(S.playing) restartPlay(); };
+  $('rampClr').onclick=()=>{ pushHist(); if(VOL) t.volAuto=[{t:0,v:1}]; else t.fxAuto=[{t:0,v:1}]; render(); if(S.playing) restartPlay(); toast(VOL?'הווליום רגיל לאורך כל השיר':'האפקטים מלאים לאורך כל השיר'); };
   render(); try{ const ti=S.tracks.indexOf(t); const ln=document.querySelectorAll('#lanes .lane')[ti]; if(ln) ln.scrollIntoView({block:'nearest'}); }catch(_){} }
-function rampEl(t){ const P=fxPts(t)||[{t:0,v:1}]; const ed=window.__rampEdit===t.id; const H=LANE_H-10, W=Math.max(1,contentWidth()-HEADER), pad=14;
+function rampEl(t,kind){ kind=kind||'fx'; const VOL=kind==='vol'; const P=(VOL?t.volAuto:fxPts(t))||[{t:0,v:1}]; const ed=window.__rampEdit===t.id+':'+kind; const CO=VOL?'#6fd3ff':'#f2b84b'; const H=LANE_H-10, W=Math.max(1,contentWidth()-HEADER), pad=14;
   const X=x=>x*S.pps, Y=v=>pad+(1-v)*(H-2*pad), T=px=>Math.max(0,px/S.pps), V=py=>clamp(1-(py-pad)/(H-2*pad),0,1);
   const d=document.createElement('div'); d.className='ramp'+(ed?' ed':''); d.style.cssText=`position:absolute;left:${HEADER}px;top:4px;width:${W}px;height:${H}px;z-index:6;pointer-events:${ed?'auto':'none'};touch-action:${ed?'none':'auto'};${ed?'background:#0006;':''}`;
   const draw=()=>{ const pts=P.map(p=>[X(p.t),Y(p.v)]); const line=[[0,pts[0][1]],...pts,[W,pts[pts.length-1][1]]];
-    d.innerHTML=`<svg width="${W}" height="${H}" style="position:absolute;inset:0;overflow:visible"><text x="4" y="${pad-3}" fill="#f2b84b88" font-size="10">100%</text><text x="4" y="${H-3}" fill="#f2b84b88" font-size="10">בלי</text><path d="M${line.map(q=>q.join(' ')).join(' L')} L${W} ${H} L0 ${H}Z" fill="#f2b84b22"/><polyline points="${line.map(q=>q.join(',')).join(' ')}" fill="none" stroke="#f2b84b" stroke-width="2.5" stroke-linejoin="round"/></svg>`+
-      (ed?P.map((p,i)=>`<div class="rpH" data-i="${i}" style="left:${X(p.t)}px;top:${Y(p.v)}px"><span style="${p.v>0.6?'bottom:auto;top:32px':''}">${Math.round(p.v*100)}%</span></div>`).join(''):''); };
+    d.innerHTML=`<svg width="${W}" height="${H}" style="position:absolute;inset:0;overflow:visible"><text x="4" y="${pad-3}" fill="${CO}aa" font-size="10">${VOL?'🔊 100%':'100%'}</text><text x="4" y="${H-3}" fill="${CO}aa" font-size="10">${VOL?'שקט':'בלי'}</text><path d="M${line.map(q=>q.join(' ')).join(' L')} L${W} ${H} L0 ${H}Z" fill="${CO}22"/><polyline points="${line.map(q=>q.join(',')).join(' ')}" fill="none" stroke="${CO}" stroke-width="2.5" stroke-linejoin="round"/></svg>`+
+      (ed?P.map((p,i)=>`<div class="rpH" data-i="${i}" style="left:${X(p.t)}px;top:${Y(p.v)}px;${VOL?'background:#6fd3ff;box-shadow:0 0 0 2px #6fd3ff88':''}"><span style="${p.v>0.6?'bottom:auto;top:32px':''}">${Math.round(p.v*100)}%</span></div>`).join(''):''); };
   draw(); if(!ed) return d;
-  const save=()=>{ P.sort((a,b)=>a.t-b.t); t.fxAuto=P; S._dirty=true; updDirty(); scheduleSave(); if(S.playing) restartPlay(); };
+  const save=()=>{ P.sort((a,b)=>a.t-b.t); if(VOL) t.volAuto=P; else t.fxAuto=P; S._dirty=true; updDirty(); scheduleSave(); if(S.playing) restartPlay(); };
   const loc=e=>{ const r=d.getBoundingClientRect(); return [e.clientX-r.left,e.clientY-r.top]; };
   let drag=-1, lastTap={i:-1,t:0};
   d.onpointerdown=e=>{ e.preventDefault(); e.stopPropagation(); const h=e.target.closest('.rpH'); try{ d.setPointerCapture(e.pointerId); }catch(_){}
@@ -3396,7 +3397,7 @@ function updPanel(){ setTimeout(updKeyTag,0);
   { const isVv=!!(b&&baseOf(b)&&baseOf(b).vtype); const vb=$('cVTr'); vb.hidden=!isVv; vb.classList.toggle('gold',!!c.vtr); vb.textContent=c.vtr?'🎞 '+((VTRS.find(x=>x[0]===c.vtr)||['',''])[1]):'🎞 מעבר וידאו'; const kd=b&&(baseOf(b)||b).kind; $('cPitch').hidden=!(kd==='vocal'||isVv||(f.t&&f.t.vocal)); $('cSilence').hidden=kd==='notes'||kd==='sfx'; }
   { const cb=$('cCam'); const isV3=!!(b&&baseOf(b)&&baseOf(b).vtype); cb.hidden=!isV3; const cm=CAMS.find(x=>x[0]===(c.cam||''))||CAMS[0]; cb.textContent=cm[1]; cb.title='תנועת מצלמה: '+cm[1]+' (לחיצה מחליפה)'; cb.classList.toggle('gold',!!c.cam); }
   { const isVv=!!(b&&baseOf(b)&&baseOf(b).vtype); $('cAng').hidden=!(isVv&&angleClips(null).length>1); $('cAng').classList.toggle('gold',!!(S.angle&&S.angle.on)); $('cChords').hidden=!(b&&b.kind==='song'); $('cLibAdd').hidden=!(b&&!isVv&&b.buffer); }
-  { const fb=$('cVFade'); const isV2=!!(b&&baseOf(b)&&baseOf(b).vtype); fb.hidden=!isV2; const on=(c.fi>0.05||c.fo>0.05); fb.textContent=on?'🌗 פייד פועל — לבטל':'🌗 פייד כניסה ויציאה'; fb.classList.toggle('gold',on); fb.title=on?'פייד פועל — לבטל':'פייד כניסה ויציאה לוידאו'; }
+  { const fb=$('cVFade'); const isV2=!!(b&&baseOf(b)&&baseOf(b).vtype); fb.hidden=false; const on=(c.fi>0.05||c.fo>0.05); fb.textContent=on?'🌗 פייד פועל — לבטל':'🌗 פייד כניסה ויציאה'; fb.classList.toggle('gold',on); fb.title=on?'פייד פועל — לבטל':(isV2?'פייד כניסה ויציאה לוידאו':'פייד כניסה ויציאה לקול'); }
   { const tb=$('cTie'); const isV=!!(b&&baseOf(b)&&baseOf(b).vtype); tb.hidden=!(c.tie||isV); tb.textContent=c.tie?'📎 זזים יחד — לנתק':'📎 להזיז יחד עם השירה והמילים'; tb.classList.toggle('gold',!!c.tie); }
   { const lb=$('cLink'); lb.hidden=!(c.link||c.unl); lb.textContent=c.link?'🔗 מחובר לוידאו — לנתק':'⛓ לחבר שוב לוידאו'; lb.classList.toggle('gold',!!c.link); }
   $('cName').textContent=b.name; $('cBpm').textContent=b.kind==='song'?('♩ '+fmtBpm(b.bpm)):b.kind==='vocal'?'🎤 שירה':b.kind==='notes'?'🎹 תווים':'אפקט';
@@ -3766,7 +3767,7 @@ function trackFx(c,t,fx,inp,dest,from){
         <div class="fxtr k"><span>סולם</span><select class="tuKey"><option value="auto" ${auto?'selected':''}>אוטומטי${ak?' ('+KEY_HE[ak.tonic]+' '+SCNAME[ak.scale]+')':''}</option>${KEY_HE.map((n,i)=>`<option value="${i}" ${!auto&&+tu.key===i?'selected':''}>${n}</option>`).join('')}</select>
         <select class="tuSc" ${auto?'disabled':''}>${[1,2,3,4,0].map(k=>`<option value="${k}" ${!auto&&+tu.scale===k?'selected':''}>${SCNAME[k]}</option>`).join('')}</select></div></div>`; })()}`;
     pop.querySelector('.fxx').onclick=()=>{ pop.style.display='none'; if(window.__fxPopT){ window.__fxPopT=null; render(); } };
-    pop.querySelector('.frEdit').onclick=()=>rampEdit(t);
+    pop.querySelector('.frEdit').onclick=()=>rampEdit(t,'fx');
     { const fo=pop.querySelector('.frOff'); if(fo) fo.onclick=()=>{ if(!hist){ pushHist(); hist=true; } delete t.fxRamp; delete t.fxAuto; draw(); render(); restart(); }; }
     const setTu=chg=>{ if(!hist){ pushHist(); hist=true; } const cur=t.fx||Object.assign({on:!!t.vocal,preset:'natural'},FX_PRESETS.natural); const tu=Object.assign({on:false,str:30,key:'auto',scale:'auto'},cur.tune||{},chg); t.fx=Object.assign({},cur,{tune:tu}); delete t.fx.label; render(); restart(); if(tu.on) prepTune(new Set([t.id])); };
     pop.querySelector('.tuOn').onclick=()=>{ const on=!(fx.tune&&fx.tune.on); setTu({on}); draw(); };
@@ -3789,7 +3790,7 @@ function fxRampAuto(P,v,t,from,base){ fxAutoParam(P,v,t,from,base,false); }
 function schedule(c,dest,from,base,only,skip){
   const nodes=[], tg={}; let rev=null; const getRev=()=>{ if(!rev){ rev=c.createConvolver(); rev.buffer=makeIR(c); const rg=c.createGain(); rg.gain.value=0.9; rev.connect(rg); rg.connect(dest); } return rev; };
   const anySolo=S.tracks.some(t=>t.solo);
-  S.tracks.forEach(t=>{ const g=c.createGain(); g.gain.value=only?(only.has(t.id)?t.vol:0):((t.mute||(anySolo&&!t.solo))?0:t.vol); if(only&&!only.has(t.id)) return; if(!only&&window.__recMute===t.id) g.gain.value=0; if(c.createStereoPanner){ const pn=c.createStereoPanner(); pn.pan.value=clamp(t.pan||0,-1,1); g.connect(pn); pn.connect(dest); g._pan=pn; } else g.connect(dest); tg[t.id]=g; const tfx=window.__fxBypass?null:fxOf(t); let tin=g; if(tfx){ tin=c.createGain(); if(fxPts(t)){ const wet=c.createGain(), dry=c.createGain(); tin.connect(wet); tin.connect(dry); dry.connect(g); trackFx(c,t,tfx,wet,g,from); fxAutoParam(wet.gain,1,t,from,base,false); fxAutoParam(dry.gain,1,t,from,base,true); } else trackFx(c,t,tfx,tin,g,from); }
+  S.tracks.forEach(t=>{ const g=c.createGain(); g.gain.value=only?(only.has(t.id)?t.vol:0):((t.mute||(anySolo&&!t.solo))?0:t.vol); if(t.volAuto&&g.gain.value>0) fxAutoParam(g.gain,g.gain.value,t,from,base,false,'vol'); if(only&&!only.has(t.id)) return; if(!only&&window.__recMute===t.id) g.gain.value=0; if(c.createStereoPanner){ const pn=c.createStereoPanner(); pn.pan.value=clamp(t.pan||0,-1,1); g.connect(pn); pn.connect(dest); g._pan=pn; } else g.connect(dest); tg[t.id]=g; const tfx=window.__fxBypass?null:fxOf(t); let tin=g; if(tfx){ tin=c.createGain(); if(fxPts(t)){ const wet=c.createGain(), dry=c.createGain(); tin.connect(wet); tin.connect(dry); dry.connect(g); trackFx(c,t,tfx,wet,g,from); fxAutoParam(wet.gain,1,t,from,base,false); fxAutoParam(dry.gain,1,t,from,base,true); } else trackFx(c,t,tfx,tin,g,from); }
     t.clips.forEach(cl=>{ if(skip&&cl.id===skip) return; const end=cl.start+cl.dur; if(end<=from+0.001) return; const b=bufs[cl.buf]; if(!b) return;
       const st=Math.max(cl.start,from), when=base+(st-from), off=cl.offset+(st-cl.start), dur=end-st;
       const s=c.createBufferSource(); s.buffer=(tfx&&tunedBuf(t,tfx,cl,b))||b.buffer; const cg=c.createGain(); if(cl.kar&&b.buffer.numberOfChannels>1) karaoke(c,s,cg); else s.connect(cg); const vo=window.__fxBypass?cg:vfxChain(c,cl.vfx,cg); vo.connect(tin);
@@ -5857,11 +5858,12 @@ function trackMenu(t){
   <div class="row"><input id="tmName" value="${esc(t.name)}" style="flex:1;height:40px;border-radius:10px;background:var(--bg3);border:1px solid var(--line);padding:0 10px"><button id="tmRen">שינוי שם</button></div>
   <p style="margin-top:12px">צבע:</p><div class="swatches">${TCOLORS.map(c=>`<button data-c="${c}" style="background:${c}"></button>`).join('')}<button data-c="" style="background:var(--bg3)">✕</button></div>
   <div class="row" style="margin-top:12px"><button id="tmAll" class="pri">▤ לבחור את כל הערוץ — להזיז הכל ביחד</button></div>
+  <div class="row" style="margin-top:8px"><button id="tmVol" style="flex:1">🔊 גרף ווליום — להנמיך ולהגביר לאורך השיר${t.volAuto?' ✓':''}</button>${t.volAuto?'<button id="tmVolOff">✕</button>':''}</div>
   <div class="row" style="margin-top:12px"><button id="tmTgt" class="gold">${S.target===t.id?'✓ ערוץ יעד':'🎯 צלילים חדשים ייכנסו לכאן'}</button></div>
   <p style="margin-top:12px">↔ פאן — לאיזה צד הערוץ נשמע:</p><div class="row" style="align-items:center;gap:8px;direction:ltr"><b style="width:24px;text-align:center">L</b><input type="range" id="tmPan" min="-100" max="100" step="1" value="${Math.round((t.pan||0)*100)}" style="flex:1"><b style="width:24px;text-align:center">R</b></div><div class="row" style="align-items:center"><span id="tmPanV" class="hint" style="flex:1;text-align:center"></span><button id="tmPanC">⟲ למרכז</button></div>
   <div class="row"><button id="tmUp" ${ti===0?'disabled':''}>⬆ להזיז למעלה</button><button id="tmDn" ${ti===S.tracks.length-1?'disabled':''}>⬇ להזיז למטה</button></div>
   <div class="row"><button id="tmDel">🗑 מחיקת הערוץ${t.clips.length?' ('+t.clips.length+' קטעים)':''}</button><button id="tmClose">סגירה</button></div>`,()=>{
-    $('tmAll').onclick=()=>{ closeSheet(); selTrackAll(t); };
+    $('tmAll').onclick=()=>{ closeSheet(); selTrackAll(t); }; $('tmVol').onclick=()=>{ closeSheet(); rampEdit(t,'vol'); }; if($('tmVolOff')) $('tmVolOff').onclick=()=>{ pushHist(); delete t.volAuto; closeSheet(); render(); if(S.playing) restartPlay(); toast('גרף הווליום בוטל'); };
     { let pushed=false; const lab=()=>{ const v=Math.round((t.pan||0)*100); $('tmPanV').textContent=v===0?'מרכז (שני הצדדים)':v<0?'שמאל '+(-v)+'%':'ימין '+v+'%'; };
       const setP=v=>{ if(!pushed){ pushHist(); pushed=true; } t.pan=Math.abs(v)<3?0:v/100; try{ const g=play.tg&&play.tg[t.id]; if(g&&g._pan) g._pan.pan.value=t.pan; }catch(_){} lab(); S._dirty=true; updDirty(); scheduleSave(); };
       $('tmPan').oninput=e=>setP(+e.target.value); $('tmPanC').onclick=()=>{ $('tmPan').value=0; setP(0); }; lab(); }
@@ -6498,6 +6500,6 @@ window.__app={S,bufs,importFiles,findClip,analyze,doExport,projEnd,schedule,save
 render();
 loadProject();
 </script>
-<script>window.__HOSTED=true; window.__BUILD="1129-0241"; var _d=document.getElementById("fromDrive"); if(_d) _d.style.display="none"; var _r=document.getElementById("recBtn"); if(_r) _r.style.display=""; if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
+<script>window.__HOSTED=true; window.__BUILD="1129-1309"; var _d=document.getElementById("fromDrive"); if(_d) _d.style.display="none"; var _r=document.getElementById("recBtn"); if(_r) _r.style.display=""; if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
 </body>
 </html>
