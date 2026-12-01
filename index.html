@@ -262,7 +262,7 @@ button.emo{font-size:20px;padding-left:6px;padding-right:6px;min-width:44px;disp
 .clip{position:absolute;top:4px;height:calc(var(--lane) - 9px);border-radius:8px;border:1.5px solid;overflow:hidden;touch-action:pan-x pan-y;cursor:grab}.clip.sel,.clip.msel,body.ms .clip{touch-action:none}
 .clip .tsb{position:absolute;top:24px;left:6px;background:#ffd36b;color:#1a1020;font-size:11px;font-weight:800;border-radius:6px;padding:0 5px;line-height:16px;direction:ltr;pointer-events:none;z-index:2}
 #trBox [data-st].on{background:linear-gradient(160deg,#ffd36b,#e0a23a);color:#1a1020;border-color:#ffd36b;font-weight:800}
-.xfz{position:absolute;top:6px;bottom:6px;z-index:5;pointer-events:none;border-left:1px dashed rgba(255,211,107,.6);border-right:1px dashed rgba(255,211,107,.6)}.xfz.on{background:rgba(255,211,107,.12);border-color:#ffd36b}.xfz .xfb{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);pointer-events:auto;font-size:13px;font-weight:700;min-height:28px!important;box-shadow:0 2px 8px #0008;min-width:0!important;padding:0 6px!important;border-radius:11px;background:#2a1d33;border:1px solid #ffd36b;color:#ffd36b;white-space:nowrap;z-index:6}.xfz.on .xfb{background:#ffd36b;color:#1a1020}.xfz svg{width:100%;height:100%}.xfz line{stroke:#ffd36b;stroke-width:3;vector-effect:non-scaling-stroke}
+.xfz{position:absolute;top:6px;bottom:6px;z-index:7;transform:translateZ(0);-webkit-transform:translateZ(0);pointer-events:none;border-left:1px dashed rgba(255,211,107,.6);border-right:1px dashed rgba(255,211,107,.6)}.xfz.on{background:rgba(255,211,107,.12);border-color:#ffd36b}.xfz .xfb{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);pointer-events:auto;font-size:13px;font-weight:700;min-height:28px!important;box-shadow:0 2px 8px #0008;min-width:0!important;padding:0 6px!important;border-radius:11px;background:#2a1d33;border:1px solid #ffd36b;color:#ffd36b;white-space:nowrap;z-index:6}.xfz.on .xfb{background:#ffd36b;color:#1a1020}.xfz svg{width:100%;height:100%}.xfz line{stroke:#ffd36b;stroke-width:3;vector-effect:non-scaling-stroke}
 .clip.msel{box-shadow:0 0 0 3px #ffd36b,0 0 14px rgba(255,211,107,.6);z-index:3}.clip.msel::after{content:'✓';position:absolute;top:2px;left:4px;background:#ffd36b;color:#1a1020;border-radius:50%;width:18px;height:18px;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}
 #perf{position:fixed;inset:0;z-index:80;background:#120c18;display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}#perf[hidden]{display:none}
 .pftop{display:flex;align-items:center;gap:10px}.pftop b{flex:1;font-size:22px;color:#ffd36b;text-align:center}.pftop span{font-size:20px;font-variant-numeric:tabular-nums}
@@ -635,7 +635,7 @@ body.tool-ts .clip.sel .hl,body.tool-ts .clip.sel .hr{background:#ffb020cc;curso
       <button id="cAng" hidden>🎬 כמה זוויות</button>
       <button id="cChords" hidden>🎼 אקורדים</button>
       <button id="cLibAdd" hidden>⭐ לשמור בספרייה</button>
-      <button id="cVFade" hidden></button>
+      <button id="cVFade" hidden></button><button id="cXf" hidden></button>
       <button id="cCam" hidden></button>
       <button id="cVTr" hidden>🎞 מעבר וידאו</button>
       <button id="cPitch" hidden>🎯 דיוק בשירה</button>
@@ -3411,6 +3411,7 @@ function updPanel(){ setTimeout(updKeyTag,0);
   { const isVv=!!(b&&baseOf(b)&&baseOf(b).vtype); const vb=$('cVTr'); vb.hidden=!isVv; vb.classList.toggle('gold',!!c.vtr); vb.textContent=c.vtr?'🎞 '+((VTRS.find(x=>x[0]===c.vtr)||['',''])[1]):'🎞 מעבר וידאו'; const kd=b&&(baseOf(b)||b).kind; $('cPitch').hidden=!(kd==='vocal'||isVv||(f.t&&f.t.vocal)); $('cSilence').hidden=kd==='notes'||kd==='sfx'; }
   { const cb=$('cCam'); const isV3=!!(b&&baseOf(b)&&baseOf(b).vtype); cb.hidden=!isV3; const cm=CAMS.find(x=>x[0]===(c.cam||''))||CAMS[0]; cb.textContent=cm[1]; cb.title='תנועת מצלמה: '+cm[1]+' (לחיצה מחליפה)'; cb.classList.toggle('gold',!!c.cam); }
   { const isVv=!!(b&&baseOf(b)&&baseOf(b).vtype); $('cAng').hidden=!(isVv&&angleClips(null).length>1); $('cAng').classList.toggle('gold',!!(S.angle&&S.angle.on)); $('cChords').hidden=!(b&&b.kind==='song'); $('cLibAdd').hidden=!(b&&!isVv&&b.buffer); }
+  { const xb=$('cXf'); const tr=S.tracks.find(tt=>tt.clips.includes(c)); const zs=tr?xfZones(tr).filter(z=>z.id===c.id||tr.clips.some(o=>o.id===z.id&&o!==c&&c.start<o.start&&c.start+c.dur>o.start)):[]; xb.hidden=!zs.length; if(zs.length){ const on=zs.every(z=>z.on); xb.textContent=on?'✖ בלי קרוס':'✖ קרוס'; xb.title=on?'להוריד את הקרוס':'קרוס (מעבר רך) עם הקטע הצמוד'; xb.classList.toggle('gold',on); xb._z=zs; } }
   { const fb=$('cVFade'); const isV2=!!(b&&baseOf(b)&&baseOf(b).vtype); fb.hidden=false; const on=(c.fi>0.05||c.fo>0.05); fb.textContent=on?'🌗 פייד פועל — לבטל':'🌗 פייד כניסה ויציאה'; fb.classList.toggle('gold',on); fb.title=on?'פייד פועל — לבטל':(isV2?'פייד כניסה ויציאה לוידאו':'פייד כניסה ויציאה לקול'); }
   { const tb=$('cTie'); const isV=!!(b&&baseOf(b)&&baseOf(b).vtype); tb.hidden=!(c.tie||isV); tb.textContent=c.tie?'📎 זזים יחד — לנתק':'📎 להזיז יחד עם השירה והמילים'; tb.classList.toggle('gold',!!c.tie); }
   { const lb=$('cLink'); lb.hidden=!(c.link||c.unl); lb.textContent=c.link?'🔗 מחובר לוידאו — לנתק':'⛓ לחבר שוב לוידאו'; lb.classList.toggle('gold',!!c.link); }
@@ -3450,6 +3451,7 @@ $('cTie').onclick=()=>tieToggle();
 $('cAng').onclick=()=>openAngles(); $('cChords').onclick=()=>openChordDetect(); $('cLibAdd').onclick=()=>libAddClip();
 $('cVTr').onclick=()=>openVTr(); $('cOwnFx').onclick=()=>{ $('cFxRow').hidden=false; $('cOwnFx').hidden=true; }; $('cTrkFx').onclick=()=>{ const f=findClip(S.sel); if(!f) return; const th=document.querySelectorAll('#lanes .lane')[f.ti]; const a=(th&&th.querySelector('.thead'))||$('cTrkFx'); openTrackFx(f.t,a); }; $('cPitch').onclick=()=>openPitchScore(); $('cSilence').onclick=()=>openSilence(); $('abBtn').onclick=()=>abToggle();
 $('cCam').onclick=()=>{ const f=S.sel&&findClip(S.sel); if(!f) return; const c=f.c; pushHist(); const i=CAMS.findIndex(x=>x[0]===(c.cam||'')); const nx=CAMS[(i+1)%CAMS.length]; c.cam=nx[0]||undefined; if(!c.cam) delete c.cam; render(); toast(nx[1]+(c.cam?' — על כל הקטע הזה (גם בייצוא). לחיצה נוספת מחליפה':''),3000); };
+$('cXf').onclick=()=>{ const zs=$('cXf')._z||[]; if(!zs.length) return; pushHist(); const on=zs.every(z=>z.on); zs.forEach(z=>{ const f=findClip(z.id); if(f) f.c.xfIn=!on; }); render(); if(S.playing) restartPlay(); toast(on?'הקרוס הוסר':'✖ קרוס נוסף — המעבר בין הקטעים רך'); };
 $('cVFade').onclick=()=>{ const f=S.sel&&findClip(S.sel); if(!f) return; const c=f.c; pushHist(); const on=(c.fi>0.05||c.fo>0.05); const d=on?0:Math.min(1,c.dur/4); c.fi=d; c.fo=d; render(); toast(on?'פייד בוטל':'🌗 פייד של שנייה בהתחלה ובסוף — אפשר לכוון ב־⋯ עוד (פייד ↗ ↘)',3500); };
 $('cLyr').onclick=()=>{ if(!S.lyr){ pushHist(); S.lyr=lyrDef(); } capOpen(); };
 $('cVa').onclick=()=>vaOpen();
@@ -6714,6 +6716,6 @@ window.__app={S,bufs,importFiles,findClip,analyze,doExport,projEnd,schedule,save
 render();
 loadProject();
 </script>
-<script>window.__HOSTED=true; window.__BUILD="1201-1910"; var _d=document.getElementById("fromDrive"); if(_d) _d.style.display="none"; var _r=document.getElementById("recBtn"); if(_r) _r.style.display=""; if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
+<script>window.__HOSTED=true; window.__BUILD="1201-1915"; var _d=document.getElementById("fromDrive"); if(_d) _d.style.display="none"; var _r=document.getElementById("recBtn"); if(_r) _r.style.display=""; if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
 </body>
 </html>
