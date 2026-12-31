@@ -5409,8 +5409,8 @@ async function micOpenPhone(cons){ let ds=[]; try{ ds=(await navigator.mediaDevi
   for(const d of cand){ for(const c of [cons,{}]){ try{ const st=await navigator.mediaDevices.getUserMedia({audio:Object.assign({},c,{deviceId:{exact:d.deviceId}})}); const lab=(st.getAudioTracks()[0]||{}).label||''; if(!MIC_HEAD.test(lab)) return st; st.getTracks().forEach(t=>t.stop()); break; }catch(_){} } }
   return null; }
 /* sound card (USB interface): used automatically whenever it is plugged in */
-(async()=>{ try{ const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'); if(ds.some(d=>/usb|zoom|ams-?\d|interface|focusrite|scarlett|behringer|umc\d|irig|presonus|motu|steinberg|tascam/i.test(d.label||''))) window.__usbCard=true; }catch(_){} })();
-const MIC_USB=/usb|zoom|ams-?\d|interface|focusrite|scarlett|behringer|umc\d|irig|audio ?i\/?f|presonus|motu|steinberg|tascam|rode|shure mv/i;
+(async()=>{ try{ const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'); if(ds.some(d=>/usb|zoom|ams-?\d|minifuse|arturia|audient|evo ?\d|ssl ?\d|interface|focusrite|scarlett|behringer|umc\d|irig|presonus|motu|steinberg|tascam/i.test(d.label||''))) window.__usbCard=true; }catch(_){} })();
+const MIC_USB=/usb|zoom|ams-?\d|minifuse|arturia|audient|evo ?\d|ssl ?\d|interface|focusrite|scarlett|behringer|umc\d|irig|audio ?i\/?f|presonus|motu|steinberg|tascam|rode|shure mv/i;
 async function micInputs(){ let ds=[]; try{ ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'); }catch(_){ return []; }
   if(ds.length&&ds.every(d=>!d.label)){ try{ const st=await navigator.mediaDevices.getUserMedia({audio:true}); st.getTracks().forEach(t=>t.stop()); ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'); }catch(_){} }
   return ds; }
@@ -5420,7 +5420,13 @@ function micNice(lab){ lab=lab||''; return MIC_USB.test(lab)?'🎛 כרטיס ה
 async function micFill(sel){ if(!sel) return; const cur=micId();
   sel.innerHTML='<option value="">🎛 אוטומטי — כרטיס קול אם מחובר, אחרת הטלפון</option><option value="phone" '+(cur==='phone'?'selected':'')+'>📱 רק המיקרופון של הטלפון</option><option value="headset" '+(cur==='headset'?'selected':'')+'>🎧 המיקרופון של האוזניות</option>';
   let h=sel.parentElement&&sel.parentElement.querySelector('.micHint'); if(!h&&sel.parentElement){ h=document.createElement('div'); h.className='micHint hint'; h.style.cssText='width:100%;font-size:13px;margin-top:4px'; sel.parentElement.appendChild(h); }
-  if(h){ h.textContent='בודקת…'; const u=await micFindUSB(); h.textContent=u?'✅ כרטיס קול מחובר: '+(u.label||'USB'):'לא מזוהה כרטיס קול כרגע'; h.style.color=u?'#7ee2a0':''; } }
+  if(h){ h.textContent='בודקת…'; const u=await micFindUSB(); h.textContent=u?'✅ כרטיס קול מחובר: '+(u.label||'USB'):'לא מזוהה כרטיס קול כרגע'; h.style.color=u?'#7ee2a0':'';
+    const b=document.createElement('button'); b.type='button'; b.textContent='🎚 בדיקת מיקרופון'; b.style.cssText='margin-inline-start:8px;font-size:13px;padding:4px 10px'; h.appendChild(b);
+    const bar=document.createElement('div'); bar.style.cssText='height:10px;border-radius:5px;background:#333;margin-top:6px;overflow:hidden;display:none'; bar.innerHTML='<i style="display:block;height:100%;width:0;background:#7ee2a0"></i>'; h.appendChild(bar);
+    b.onclick=async()=>{ b.disabled=true; let st=null; MIC_AUTO=''; try{ const cons={echoCancellation:false,noiseSuppression:false,autoGainControl:false}; if(!micId()) st=await micOpenUSB(cons); if(!st&&micId()!=='headset') st=await micOpenPhone(cons); if(!st) st=await navigator.mediaDevices.getUserMedia({audio:cons}); }catch(e){ b.textContent='❌ אין גישה למיקרופון'; b.disabled=false; return; }
+      const lab=MIC_AUTO||(st.getAudioTracks()[0]||{}).label||''; b.textContent='שירי משהו… ('+(MIC_AUTO?'🎛 כרטיס הקול':micNice(lab))+')'; bar.style.display='block'; const c=ac(); const sr=c.createMediaStreamSource(st); const an=c.createAnalyser(); an.fftSize=1024; sr.connect(an); const buf=new Uint8Array(1024); let mx=0; const t0=Date.now();
+      (function lp(){ an.getByteTimeDomainData(buf); let m=0; for(const v of buf) m=Math.max(m,Math.abs(v-128)); mx=Math.max(mx,m); bar.firstChild.style.width=Math.min(100,m/128*160)+'%'; if(Date.now()-t0<6000) requestAnimationFrame(lp); else { try{ sr.disconnect(); }catch(_){} st.getTracks().forEach(t=>t.stop()); bar.style.display='none'; b.disabled=false; b.textContent=mx>6?'✅ יש קול מהמיקרופון — אפשר להקליט':'❌ לא הגיע קול — לבדוק 48V, כבל וגיין'; } })(); };
+  } }
 function micPick(v){ try{ if(v==='headset'||v==='phone') localStorage.setItem('machrozet_mic',v); else localStorage.removeItem('machrozet_mic'); }catch(_){} toast(v==='headset'?'🎧 ההקלטה תהיה מהמיקרופון של האוזניות':v==='phone'?'📱 ההקלטה תהיה מהמיקרופון של הטלפון':'🎛 אוטומטי: כרטיס הקול כשהוא מחובר',2600); }
 
 /* ---------- 7 · chords from the playback ---------- */
