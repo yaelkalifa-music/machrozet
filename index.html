@@ -3639,8 +3639,13 @@ function requestTune(b,tp,k){ if(TUNED[k]) return TUNED[k]; const buf=b.buffer; 
   tuneWorker().postMessage({id,x,sr:buf.sampleRate,p:Object.assign({speed:tp.speed,amount:tp.amount,notes:tp.notes},zero),bpm:S.bpm||120},[x.buffer]);
   TUNED[k]=pr; return pr; }
 let tuneN=0; function tuneBusy(d){ tuneN=Math.max(0,tuneN+d); if(tuneN) toast('🎯 מכינה אוטוטיון…',60000); else toast('🎯 האוטוטיון מוכן ✓',1500); }
-function tunedBuf(t,tfx,cl,b){ const tu=tfx&&tfx.tune; if(!tu||!tu.on||!b||!b.buffer) return null; const tp=tuneParams(tu,cl,b); const k=tuneKey(b,tp); const v=TUNED[k]; if(v instanceof AudioBuffer) return v; if(!v) requestTune(b,tp,k); return null; }
-async function prepTune(only){ const ps=[]; S.tracks.forEach(t=>{ if(only&&!only.has(t.id)) return; const f=fxOf(t); if(!f||!f.tune||!f.tune.on) return; t.clips.forEach(cl=>{ const b=bufs[cl.buf]; if(!b||!b.buffer) return; const tp=tuneParams(f.tune,cl,b); const k=tuneKey(b,tp); const v=TUNED[k]; if(!(v instanceof AudioBuffer)) ps.push(v||requestTune(b,tp,k)); }); }); if(ps.length) await Promise.all(ps); }
+function tunedBuf(t,tfx,cl,b){ const tu=tfx&&tfx.tune; if(!tu||!tu.on||!b||!b.buffer) return null;
+  /* a clip moved up/down in pitch: tune the ORIGINAL first, then move it — otherwise the autotune pulls the moved note back to where it was */
+  if(b.src&&(b.src.semi||0)!==0&&bufs[b.src.id]&&bufs[b.src.id].buffer){ const o=bufs[b.src.id]; const tp0=tuneParams(tu,cl,o); const k0=tuneKey(o,tp0); const k=k0+'>'+b.src.tempo+'/'+b.src.semi; const v=TUNED[k]; if(v instanceof AudioBuffer) return v;
+    if(!v){ TUNED[k]=(async()=>{ let base=TUNED[k0]; if(!(base instanceof AudioBuffer)) base=await (base||requestTune(o,tp0,k0)); if(!base){ delete TUNED[k]; return null; } tuneBusy(1); try{ const out=await stRun([base.getChannelData(0).slice()],b.src.tempo,b.src.semi); const ab=new AudioBuffer({numberOfChannels:1,length:out[0].length,sampleRate:base.sampleRate}); ab.copyToChannel(out[0],0); TUNED[k]=ab; if(S.playing&&!rec) restartPlay(); return ab; }catch(e){ console.error('tune+shift',e); delete TUNED[k]; return null; } finally{ tuneBusy(-1); } })(); }
+    return null; }
+  const tp=tuneParams(tu,cl,b); const k=tuneKey(b,tp); const v=TUNED[k]; if(v instanceof AudioBuffer) return v; if(!v) requestTune(b,tp,k); return null; }
+async function prepTune(only){ const ps=[]; S.tracks.forEach(t=>{ if(only&&!only.has(t.id)) return; const f=fxOf(t); if(!f||!f.tune||!f.tune.on) return; t.clips.forEach(cl=>{ const b=bufs[cl.buf]; if(!b||!b.buffer) return; if(tunedBuf(t,f,cl,b)) return; ps.push((async()=>{ for(let i=0;i<900;i++){ if(tunedBuf(t,f,cl,b)) return; await new Promise(r=>setTimeout(r,200)); } })()); }); }); if(ps.length) await Promise.all(ps); }
 /* ---------- Yael Tune panel (looks like the Cubase plugin) ---------- */
 (function(){
   const P=document.createElement('div'); P.id='ytPanel'; document.body.appendChild(P);
