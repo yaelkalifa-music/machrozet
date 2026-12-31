@@ -5410,6 +5410,13 @@ async function micOpenPhone(cons){ let ds=[]; try{ ds=(await navigator.mediaDevi
   return null; }
 /* sound card (USB interface): used automatically whenever it is plugged in */
 (async()=>{ try{ const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'); if(ds.some(d=>/usb|zoom|ams-?\d|minifuse|arturia|audient|evo ?\d|ssl ?\d|interface|focusrite|scarlett|behringer|umc\d|irig|presonus|motu|steinberg|tascam/i.test(d.label||''))) window.__usbCard=true; }catch(_){} })();
+/* sound card plugged in or out while the app is open: the audio engine keeps the old route and goes silent, so save and reopen */
+try{ navigator.mediaDevices&&navigator.mediaDevices.addEventListener('devicechange',async()=>{ try{
+  const ds=(await navigator.mediaDevices.enumerateDevices()); const has=ds.some(d=>/usb|zoom|ams-?\d|minifuse|arturia|audient|evo ?\d|ssl ?\d|interface|focusrite|scarlett|behringer|umc\d|irig|presonus|motu|steinberg|tascam/i.test(d.label||''));
+  if(has===!!window.__usbCard) return; window.__usbCard=has; if(!ctx) return;
+  let last=0; try{ last=+sessionStorage.getItem('machrozet_rr')||0; }catch(_){} if(Date.now()-last<15000) return;
+  const go=async()=>{ if(rec||window.__projLoading){ setTimeout(go,1500); return; } try{ sessionStorage.setItem('machrozet_rr',Date.now()); }catch(_){} toast(has?'🎛 כרטיס קול חובר — פותחת מחדש כדי שהסאונד יצא דרכו':'כרטיס הקול נותק — פותחת מחדש',2500); try{ if(S.playing) stopPlay(); clearTimeout(saveT); await saveProject(); }catch(_){} window.__noLeaveWarn=true; setTimeout(()=>location.reload(),900); };
+  go(); }catch(_){} }); }catch(_){}
 const MIC_USB=/usb|zoom|ams-?\d|minifuse|arturia|audient|evo ?\d|ssl ?\d|interface|focusrite|scarlett|behringer|umc\d|irig|audio ?i\/?f|presonus|motu|steinberg|tascam|rode|shure mv/i;
 async function micInputs(){ let ds=[]; try{ ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'); }catch(_){ return []; }
   if(ds.length&&ds.every(d=>!d.label)){ try{ const st=await navigator.mediaDevices.getUserMedia({audio:true}); st.getTracks().forEach(t=>t.stop()); ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'); }catch(_){} }
