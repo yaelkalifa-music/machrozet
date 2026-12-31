@@ -5408,10 +5408,19 @@ async function micOpenPhone(cons){ let ds=[]; try{ ds=(await navigator.mediaDevi
   const cand=ds.filter(d=>d.deviceId&&d.deviceId!=='default'&&d.deviceId!=='communications'&&!MIC_HEAD.test(d.label||''));
   for(const d of cand){ for(const c of [cons,{}]){ try{ const st=await navigator.mediaDevices.getUserMedia({audio:Object.assign({},c,{deviceId:{exact:d.deviceId}})}); const lab=(st.getAudioTracks()[0]||{}).label||''; if(!MIC_HEAD.test(lab)) return st; st.getTracks().forEach(t=>t.stop()); break; }catch(_){} } }
   return null; }
-async function micFill(sel){ if(!sel) return; const cur=micId()==='headset'?'headset':'';
-  sel.innerHTML='<option value="">📱 המיקרופון של הטלפון</option><option value="headset" '+(cur==='headset'?'selected':'')+'>🎧 המיקרופון של האוזניות</option>';
-  { let h=sel.parentElement&&sel.parentElement.querySelector('.micHint'); if(h) h.remove(); } }
-function micPick(v){ try{ if(v==='headset') localStorage.setItem('machrozet_mic','headset'); else localStorage.removeItem('machrozet_mic'); }catch(_){} toast(v==='headset'?'🎧 ההקלטה תהיה מהמיקרופון של האוזניות':'📱 ההקלטה תהיה מהמיקרופון של הטלפון',2600); }
+/* sound card (USB interface): used automatically whenever it is plugged in */
+const MIC_USB=/usb|zoom|ams-?\d|interface|focusrite|scarlett|behringer|umc\d|irig|audio ?i\/?f|presonus|motu|steinberg|tascam|rode|shure mv/i;
+async function micInputs(){ let ds=[]; try{ ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'); }catch(_){ return []; }
+  if(ds.length&&ds.every(d=>!d.label)){ try{ const st=await navigator.mediaDevices.getUserMedia({audio:true}); st.getTracks().forEach(t=>t.stop()); ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'); }catch(_){} }
+  return ds; }
+async function micFindUSB(){ const ds=await micInputs(); return ds.find(d=>d.deviceId&&d.deviceId!=='default'&&d.deviceId!=='communications'&&MIC_USB.test(d.label||''))||null; }
+async function micOpenUSB(cons){ const d=await micFindUSB(); if(!d) return null; for(const c of [Object.assign({channelCount:{ideal:1}},cons),cons,{}]){ try{ const st=await navigator.mediaDevices.getUserMedia({audio:Object.assign({},c,{deviceId:{exact:d.deviceId}})}); MIC_AUTO=d.label||'USB'; return st; }catch(_){} } return null; }
+function micNice(lab){ lab=lab||''; return MIC_USB.test(lab)?'🎛 כרטיס הקול ('+lab+')':/headset|wired|earpiece|אוזני/i.test(lab)?'🎧 המיקרופון של האוזניות':'📱 המיקרופון של הטלפון'; }
+async function micFill(sel){ if(!sel) return; const cur=micId();
+  sel.innerHTML='<option value="">🎛 אוטומטי — כרטיס קול אם מחובר, אחרת הטלפון</option><option value="phone" '+(cur==='phone'?'selected':'')+'>📱 רק המיקרופון של הטלפון</option><option value="headset" '+(cur==='headset'?'selected':'')+'>🎧 המיקרופון של האוזניות</option>';
+  let h=sel.parentElement&&sel.parentElement.querySelector('.micHint'); if(!h&&sel.parentElement){ h=document.createElement('div'); h.className='micHint hint'; h.style.cssText='width:100%;font-size:13px;margin-top:4px'; sel.parentElement.appendChild(h); }
+  if(h){ h.textContent='בודקת…'; const u=await micFindUSB(); h.textContent=u?'✅ כרטיס קול מחובר: '+(u.label||'USB'):'לא מזוהה כרטיס קול כרגע'; h.style.color=u?'#7ee2a0':''; } }
+function micPick(v){ try{ if(v==='headset'||v==='phone') localStorage.setItem('machrozet_mic',v); else localStorage.removeItem('machrozet_mic'); }catch(_){} toast(v==='headset'?'🎧 ההקלטה תהיה מהמיקרופון של האוזניות':v==='phone'?'📱 ההקלטה תהיה מהמיקרופון של הטלפון':'🎛 אוטומטי: כרטיס הקול כשהוא מחובר',2600); }
 
 /* ---------- 7 · chords from the playback ---------- */
 const CH_Q=[['',[0,4,7]],['m',[0,3,7]]];
@@ -5960,7 +5969,8 @@ async function startRec(){ const c=ac(); let stream; const msg=t=>{ if($('rcMsg'
   try{ if(navigator.audioSession) navigator.audioSession.type='play-and-record'; }catch(_){}
   /* camera first, microphone last: on some Android phones opening the camera after the mic silenced the mic */
   let V=null; if($('rcVid')&&$('rcVid').checked){ try{ const hq=!!($('rcHQ')&&$('rcHQ').checked); let cst; try{ cst=await camOpen(hq); }catch(e){ if(!hq) throw e; cst=await camOpen(false); } const D=await camPreview(cst,hq); V=camRecorder(cst,D); }catch(e){ console.error(e); toast('לא הצלחתי לפתוח את המצלמה — מקליטה רק קול',4000); } }
-  if(micId()!=='headset'){ try{ stream=await micOpenPhone({echoCancellation:false,noiseSuppression:false,autoGainControl:false}); }catch(_){ stream=null; } }
+  MIC_AUTO=''; if(!micId()){ try{ stream=await micOpenUSB({echoCancellation:false,noiseSuppression:false,autoGainControl:false}); }catch(_){ stream=null; } }
+  if(!stream&&micId()!=='headset'){ try{ stream=await micOpenPhone({echoCancellation:false,noiseSuppression:false,autoGainControl:false}); }catch(_){ stream=null; } }
   if(!stream) try{ stream=await navigator.mediaDevices.getUserMedia({audio:micAudio({echoCancellation:false,noiseSuppression:false,autoGainControl:false})}); }catch(e0){ if(micId()){ try{ stream=await navigator.mediaDevices.getUserMedia({audio:micAudio({})}); }catch(_){} } } if(!stream) try{ stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}); }catch(e0){ try{ stream=await navigator.mediaDevices.getUserMedia({audio:true}); }catch(e){ console.error('mic',e); const n=(e&&e.name)||'';
   try{ const tr=stream&&stream.getAudioTracks()[0]; if(tr){ const lab=tr.label||''; const want=''; const got=''; const nice=/headset|wired|earpiece|אוזני/i.test(lab)?'🎧 '+lab+' (המיקרופון של האוזניות)':/speaker|built|bottom|back|front|טלפון/i.test(lab)?'📱 '+lab+' (המיקרופון של הטלפון)':'🎙 '+(lab||'המיקרופון הרגיל');
     if(want&&got&&got!==want) toast('⚠ המיקרופון שבחרת לא זמין עכשיו — מקליטה מ: '+nice,4500); else toast('מקליטה מ: '+nice,2600); } }catch(_){}
@@ -5976,6 +5986,7 @@ async function startRec(){ const c=ac(); let stream; const msg=t=>{ if($('rcMsg'
     msg(t); toast(t,8000); return; } }
   { const at=stream.getAudioTracks()[0]; if(!at||at.readyState==='ended'){ try{ stream=await navigator.mediaDevices.getUserMedia({audio:true}); }catch(_){} } }
   if(c.state!=='running'){ try{ await c.resume(); }catch(_){} }
+  try{ const lab=MIC_AUTO||(stream.getAudioTracks()[0]||{}).label||''; const nice=MIC_AUTO?'🎛 כרטיס הקול ('+MIC_AUTO+')':micNice(lab); toast('מקליטה מ: '+nice,3500); const pop=$('recPop'); if(pop){ let el=$('rcSrcLine'); if(!el){ el=document.createElement('div'); el.id='rcSrcLine'; el.style.cssText='font-size:14px;font-weight:700;text-align:center;margin:4px 0'; pop.insertBefore(el,pop.firstChild); } el.textContent='מקליטה מ: '+nice; el.style.color=(MIC_AUTO||MIC_USB.test(lab))?'#7ee2a0':'#ffd84d'; } }catch(_){}
   const src=c.createMediaStreamSource(stream); const an=c.createAnalyser(); an.fftSize=1024; src.connect(an);
   let mon=null; if($('rcMon')&&$('rcMon').checked){ mon=c.createGain(); mon.gain.value=1; if($('rcRev').checked){ const cv=c.createConvolver(); cv.buffer=makeIR(c); const wg=c.createGain(); wg.gain.value=0.35; src.connect(cv); cv.connect(wg); wg.connect(mon); } src.connect(mon); mon.connect(c.destination); }
   const APPLE=/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)&&!/Chrome|CriOS|Firefox|FxiOS/.test(navigator.userAgent)&&(navigator.maxTouchPoints>1||/iPhone|iPad|iPod/.test(navigator.userAgent)||/Safari/.test(navigator.userAgent));
